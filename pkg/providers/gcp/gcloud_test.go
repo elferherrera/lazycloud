@@ -1,8 +1,10 @@
-package providers
+package gcp
 
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/elferherrera/lazycloud/pkg/providers"
 
 	"cloud.google.com/go/compute/apiv1/computepb"
 	"google.golang.org/protobuf/proto"
@@ -239,7 +241,7 @@ func TestParseWorkloadItems(t *testing.T) {
 	if len(workloads) != 3 {
 		t.Fatalf("parseWorkloadItems() = %d workloads, want 3: %+v", len(workloads), workloads)
 	}
-	byName := map[string]Workload{}
+	byName := map[string]providers.Workload{}
 	for _, w := range workloads {
 		byName[w.Name] = w
 	}

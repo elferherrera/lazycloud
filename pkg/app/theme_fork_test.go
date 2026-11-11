@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 // themeForkTestState snapshots the globals the theme pack flow touches, so
