@@ -342,10 +342,10 @@ func TestColorizeRelationsArtTags(t *testing.T) {
 	selected := res.Edges[0]
 	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, selected, focus, true)
 	for _, want := range []string{
-		"[:green:r]vm web-1[-]",
+		"[green::b]vm web-1[-]",
 		"[gold]subnet main[-]",
 		"[dodgerblue]disk web-1-boot[-]",
-		"[:lightslategray:r]nic0[-]",
+		"[lightslategray::b]nic0[-]",
 		"[lightslategray]boot disk[-]",
 		"[lightslategray]▼[-]",
 	} {
@@ -439,7 +439,7 @@ func TestRelationsGraphOpensOnIPView(t *testing.T) {
 }
 
 func TestColorizeSelectedEdgeHighlights(t *testing.T) {
-	// The arrow glyph sits rows away from its edge label, so the reverse
+	// The arrow glyph sits rows away from its edge label, so the bold
 	// highlight must span the whole selected label column, not just the
 	// label row. The footer arrow cannot be attributed per-edge in mmaid
 	// output, so the selected edge's label and its column arrows carry
@@ -451,15 +451,15 @@ func TestColorizeSelectedEdgeHighlights(t *testing.T) {
 	}}
 	art := renderMermaidArt(relationsMermaid(focus, res), 120)
 	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, res.Edges[0], focus, true)
-	if !strings.Contains(colored, "[:lightslategray:r]nic0[-]") {
+	if !strings.Contains(colored, "[lightslategray::b]nic0[-]") {
 		t.Errorf("selected edge label not highlighted:\n%s", colored)
 	}
-	if !strings.Contains(colored, "[:green:r]vm web-1[-]") {
+	if !strings.Contains(colored, "[green::b]vm web-1[-]") {
 		t.Errorf("focus node not highlighted:\n%s", colored)
 	}
 	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, providers.Relation{}, providers.ResourceRef{}, true)
-	if !strings.Contains(plain, "[lightslategray]nic0[-]") || strings.Contains(plain, ":r]") {
-		t.Errorf("no selection should leave the art without reverse tags:\n%s", plain)
+	if !strings.Contains(plain, "[lightslategray]nic0[-]") || strings.Contains(plain, ":b]") {
+		t.Errorf("no selection should leave the art without bold tags:\n%s", plain)
 	}
 }
 

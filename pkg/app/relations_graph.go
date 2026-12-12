@@ -350,7 +350,8 @@ var graphArrowGlyphs = map[rune]bool{
 // or [x] chunks never turn into accidental tags. labels maps the exact
 // node label text (as generated in the mermaid source) to its kind.
 // selected and focusNode, when non-empty, highlight the selected edge
-// label and the focus node label with reverse video.
+// label and the focus node label with bold text, foreground only, so
+// the theme background stays untouched.
 func colorizeRelationsArt(art string, labels map[string]string, edges []providers.Relation, selected providers.Relation, focusNode providers.ResourceRef, colorsOn bool) string {
 	if !colorsOn {
 		return art
@@ -362,16 +363,16 @@ func colorizeRelationsArt(art string, labels map[string]string, edges []provider
 		}
 	}
 	if selected.Label != "" {
-		edgeLabels[selected.Label] = ":" + graphEdgeColor + ":r"
+		edgeLabels[selected.Label] = graphEdgeColor + "::b"
 	}
 	hiliteLabels := map[string]string{}
 	if focusNode.Name != "" {
 		if color, ok := graphKindColors[focusNode.Kind]; ok {
-			hiliteLabels[focusLabel(focusNode)] = ":" + color + ":r"
+			hiliteLabels[focusLabel(focusNode)] = color + "::b"
 		} else {
-			hiliteLabels[focusLabel(focusNode)] = "black:white:r"
+			hiliteLabels[focusLabel(focusNode)] = "white::b"
 		}
-		// The plain kind color would tie with the reverse-video tag on
+		// The plain kind color would tie with the bold tag on
 		// map iteration order, so the plain entry steps aside.
 		delete(labels, focusLabel(focusNode))
 	}
@@ -386,8 +387,8 @@ func colorizeRelationsArt(art string, labels map[string]string, edges []provider
 // nodes or edge labels on one row, so every occurrence of a known label
 // gets tagged in place, leftmost first, and arrow glyphs get the edge
 // color. Everything between tags stays escaped and plain. Arrows on a
-// row that carries the selected edge label highlight in reverse video,
-// so the selected edge is visible in the picture, not just the footer.
+// row that carries the selected edge label highlight in bold, so the
+// selected edge is visible in the picture, not just the footer.
 func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]string, hiliteLabels map[string]string, selected providers.Relation) string {
 	var sb strings.Builder
 	// mmaid drops the label and the arrow glyph on neighboring rows with
@@ -413,7 +414,7 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		}
 		if bestLen > 0 {
 			if _, isEdge := edgeLabels[best]; isEdge {
-				arrowSelected = strings.HasSuffix(bestColor, ":r")
+				arrowSelected = strings.HasSuffix(bestColor, ":b")
 			}
 			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-]")
 			line = line[bestLen:]
@@ -423,7 +424,7 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		if graphArrowGlyphs[r] {
 			color := graphEdgeColor
 			if arrowSelected {
-				color = ":" + graphEdgeColor + ":r"
+				color = graphEdgeColor + "::b"
 			}
 			sb.WriteString("[" + color + "]" + string(r) + "[-]")
 			line = line[size:]
