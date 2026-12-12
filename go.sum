@@ -16,8 +16,8 @@ cloud.google.com/go/longrunning v1.2.0 h1:WjYH3YHBGCxGJP9M4dWGHBfXr/cFIjMkNgWcJj
 cloud.google.com/go/longrunning v1.2.0/go.mod h1:5KMQALFGOCtFoi2xSOA1u3H7WKlhmckgiyFw7+LGQp0=
 cloud.google.com/go/resourcemanager v1.17.0 h1:XIM2tIYQ/x3BNn0+eWdRSiMLpErl4/WM4aezbHULR10=
 cloud.google.com/go/resourcemanager v1.17.0/go.mod h1:IQT7djVg7KWNzEUt8QVeoHQ3Y8IqizmuscnEswU4MAo=
-github.com/aaronsb/mmaid-go v0.6.1 h1:bV4A/mTSMjzqMbZl6CsmW+sJtmbdwm6KZRLiPF9R08A=
-github.com/aaronsb/mmaid-go v0.6.1/go.mod h1:fXR/Q7aVTDxzV8SzBCrhihuZFC7FNuuuW7LSNj8fvok=
+github.com/alecuba16/mmaid-go v0.6.2-fix h1:U1UthTd3wkiWjwk1XzTmz0LzBg2KKX0SceQ+VMtwJgs=
+github.com/alecuba16/mmaid-go v0.6.2-fix/go.mod h1:Q4L5ZcRm2C5KMJf+CcClEkFgdnSUGpQoqk9+0E0MqCE=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
