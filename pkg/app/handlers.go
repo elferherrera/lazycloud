@@ -263,6 +263,15 @@ func init() {
 		{key: 'v', desc: "show row details", run: (*app).showRowDetails},
 		{key: 'g', desc: "open in GCP console", run: (*app).openConsole},
 		{
+			key:     'G',
+			desc:    "relations graph for row",
+			visible: graphRefableView,
+			enabled: func(a *app) bool {
+				return graphRefableView() && relationsGraphRowSelected(a)
+			},
+			run: (*app).showRelationsGraph,
+		},
+		{
 			key:     'l',
 			desc:    "open logs in GCP console",
 			visible: inLogsView,
@@ -1203,7 +1212,7 @@ func (a *app) escapePressed() {
 		a.closeSettings()
 		return
 	}
-	if name, _ := a.pages.GetFrontPage(); name == "vm" || name == "ip" || name == "lb" || name == "dns" || name == "cluster" || name == "row" || name == "route" || name == "pods" {
+	if name, _ := a.pages.GetFrontPage(); name == "vm" || name == "ip" || name == "lb" || name == "dns" || name == "cluster" || name == "row" || name == "route" || name == "pods" || name == "relations" {
 		a.pages.RemovePage(name)
 		a.tapp.SetFocus(a.info)
 		return

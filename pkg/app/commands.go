@@ -20,6 +20,7 @@ var commands = map[string]commandFunc{
 	"sort":   runSortCommand,
 	"write":  runWriteCommand,
 	"search": func(a *app, _ []string) { a.openSearch() },
+	"graph":  func(a *app, _ []string) { a.showRelationsGraph() },
 }
 
 func (a *app) runCommand(fields []string) {
