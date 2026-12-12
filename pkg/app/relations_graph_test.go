@@ -540,3 +540,14 @@ func TestRelationsGraphEnterViewlessKindShowsStatus(t *testing.T) {
 		t.Errorf("status = %q, want the viewless-kind notice", got)
 	}
 }
+
+func TestRelationsGraphQuestionOpensHelp(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	question := tcell.NewEventKey(tcell.KeyRune, '?', tcell.ModNone)
+	if got := a.relationsGraphKeys(question); got != nil {
+		t.Fatal("? was not consumed by the relations page capture")
+	}
+	if name, _ := a.pages.GetFrontPage(); name != "help" {
+		t.Fatalf("front page = %q, want help", name)
+	}
+}

@@ -99,8 +99,8 @@ func relationsGraphRowSelected(a *app) bool {
 // relationsGraphKeys is the input capture of the relations page's
 // focused art view. The global capture runs first and hands this page
 // every key except Esc (escapePressed closes the page), so Tab, Backtab,
-// Space, Enter, Backspace and arrows are handled or passed to the art
-// view for native scrolling.
+// Space, Enter, Backspace, ? and arrows are handled or passed to the
+// art view for native scrolling.
 func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
 	switch event.Key() {
 	case tcell.KeyTab:
@@ -112,6 +112,10 @@ func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
 	case tcell.KeyRune:
 		if event.Rune() == ' ' {
 			a.jumpGraphEdge()
+			return nil
+		}
+		if event.Rune() == '?' {
+			a.toggleHelp()
 			return nil
 		}
 	case tcell.KeyEnter:
