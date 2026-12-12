@@ -128,14 +128,18 @@ func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
 	return event
 }
 
-// cycleGraphEdge moves the edge selection, wrapping at both ends, and
-// repaints the footer line.
+// cycleGraphEdge moves the edge selection, wrapping at both ends. The
+// art repaints too: the selected edge carries the selection colors, so
+// a footer-only refresh would leave a stale highlight behind. The
+// footer runs first so it still updates without a screen, where the
+// art repaint steps aside.
 func (a *app) cycleGraphEdge(dir int) {
 	if len(a.graphEdges) == 0 {
 		return
 	}
 	a.graphEdgeIdx = (a.graphEdgeIdx + dir + len(a.graphEdges)) % len(a.graphEdges)
 	a.renderRelationsFooter()
+	a.rerenderRelationsGraph()
 }
 
 // backGraphFocus pops the jump history and re-centers the graph on the
@@ -349,36 +353,35 @@ var graphArrowGlyphs = map[rune]bool{
 // Every line and glyph is escaped first, so labels carrying brackets
 // or [x] chunks never turn into accidental tags. labels maps the exact
 // node label text (as generated in the mermaid source) to its kind.
-// selected and focusNode, when non-empty, highlight the selected edge
-// label and the focus node label with bold text, foreground only, so
-// the theme background stays untouched.
+// The selected edge label and the focus node label carry the theme's
+// active row colors, the classic terminal selection look, and that
+// highlight survives colors off so the state never depends on the
+// color setting.
 func colorizeRelationsArt(art string, labels map[string]string, edges []providers.Relation, selected providers.Relation, focusNode providers.ResourceRef, colorsOn bool) string {
-	if !colorsOn {
-		return art
-	}
 	edgeLabels := map[string]string{}
-	for _, e := range edges {
-		if e.Label != "" {
-			edgeLabels[e.Label] = graphEdgeColor
+	if colorsOn {
+		for _, e := range edges {
+			if e.Label != "" {
+				edgeLabels[e.Label] = graphEdgeColor
+			}
 		}
 	}
 	if selected.Label != "" {
-		edgeLabels[selected.Label] = graphEdgeColor + "::b"
+		edgeLabels[selected.Label] = graphSelectionTag()
 	}
 	hiliteLabels := map[string]string{}
 	if focusNode.Name != "" {
-		if color, ok := graphKindColors[focusNode.Kind]; ok {
-			hiliteLabels[focusLabel(focusNode)] = color + "::b"
-		} else {
-			hiliteLabels[focusLabel(focusNode)] = "white::b"
-		}
-		// The plain kind color would tie with the bold tag on
+		hiliteLabels[focusLabel(focusNode)] = graphSelectionTag()
+		// The plain kind color would tie with the selection tag on
 		// map iteration order, so the plain entry steps aside.
 		delete(labels, focusLabel(focusNode))
 	}
+	if !colorsOn {
+		labels = nil
+	}
 	lines := strings.Split(art, "\n")
 	for i, line := range lines {
-		lines[i] = colorizeRelationsLine(line, labels, edgeLabels, hiliteLabels, selected)
+		lines[i] = colorizeRelationsLine(line, labels, edgeLabels, hiliteLabels, selected, colorsOn)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -387,9 +390,9 @@ func colorizeRelationsArt(art string, labels map[string]string, edges []provider
 // nodes or edge labels on one row, so every occurrence of a known label
 // gets tagged in place, leftmost first, and arrow glyphs get the edge
 // color. Everything between tags stays escaped and plain. Arrows on a
-// row that carries the selected edge label highlight in bold, so the
-// selected edge is visible in the picture, not just the footer.
-func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]string, hiliteLabels map[string]string, selected providers.Relation) string {
+// row that carries the selected edge label take the selection tag, so
+// the selected edge is visible in the picture, not just the footer.
+func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]string, hiliteLabels map[string]string, selected providers.Relation, colorsOn bool) string {
 	var sb strings.Builder
 	// mmaid drops the label and the arrow glyph on neighboring rows with
 	// no mapping between them, so the whole line carrying the selected
@@ -414,19 +417,29 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		}
 		if bestLen > 0 {
 			if _, isEdge := edgeLabels[best]; isEdge {
-				arrowSelected = strings.HasSuffix(bestColor, ":b")
+				arrowSelected = best == selected.Label
 			}
-			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-]")
+			// [-] resets only the foreground, so a selection tag with a
+			// background would bleed over the rest of the line. [-:-]
+			// resets both slots and keeps the theme background.
+			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-:-]")
 			line = line[bestLen:]
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(line)
 		if graphArrowGlyphs[r] {
 			color := graphEdgeColor
-			if arrowSelected {
-				color = graphEdgeColor + "::b"
+			if !colorsOn {
+				color = ""
 			}
-			sb.WriteString("[" + color + "]" + string(r) + "[-]")
+			if arrowSelected {
+				color = graphSelectionTag()
+			}
+			if color != "" {
+				sb.WriteString("[" + color + "]" + string(r) + "[-:-]")
+			} else {
+				sb.WriteString(string(r))
+			}
 			line = line[size:]
 			continue
 		}
@@ -434,6 +447,13 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		line = line[size:]
 	}
 	return sb.String()
+}
+
+// graphSelectionTag is the theme's active row colors as a tview tag,
+// text on the selection background. Whatever the theme packs, the graph
+// highlight matches how tables mark their selected row.
+func graphSelectionTag() string {
+	return theme.activeRowText + ":" + theme.activeRowBackground
 }
 
 // graphLabelAt returns len(label) when line starts with label, else 0.
@@ -525,6 +545,9 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 // resize hook calls it from inside Application.draw where those tview
 // calls would deadlock on the UI lock.
 func (a *app) rerenderRelationsGraph() {
+	if a.screen == nil || a.relationsArt == nil {
+		return
+	}
 	w, _ := a.screen.Size()
 	a.graphRenderedWidth = w
 	depth := 1

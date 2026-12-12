@@ -16,6 +16,9 @@ func newRelationsTestApp(t *testing.T) *app {
 	t.Helper()
 	a := newFilterTestApp(t)
 	const project = "p1"
+	// Row to resource lookups go through the global app state, so the
+	// helper pins the project before any test reads a table row.
+	appState.ProjectID = project
 	if err := a.cache.SaveVMs(project, []providers.VM{{
 		ProjectID: project, Name: "web-1", Zone: "europe-west2-b",
 		Interfaces: []providers.VMInterface{{
@@ -342,12 +345,12 @@ func TestColorizeRelationsArtTags(t *testing.T) {
 	selected := res.Edges[0]
 	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, selected, focus, true)
 	for _, want := range []string{
-		"[green::b]vm web-1[-]",
-		"[gold]subnet main[-]",
-		"[dodgerblue]disk web-1-boot[-]",
-		"[lightslategray::b]nic0[-]",
-		"[lightslategray]boot disk[-]",
-		"[lightslategray]▼[-]",
+		"[black:white]vm web-1[-:-]",
+		"[gold]subnet main[-:-]",
+		"[dodgerblue]disk web-1-boot[-:-]",
+		"[black:white]nic0[-:-]",
+		"[lightslategray]boot disk[-:-]",
+		"[lightslategray]▼[-:-]",
 	} {
 		if !strings.Contains(colored, want) {
 			t.Errorf("colored art missing %q:\n%s", want, colored)
@@ -358,8 +361,20 @@ func TestColorizeRelationsArtTags(t *testing.T) {
 		t.Errorf("box borders carry color tags:\n%s", colored)
 	}
 	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, selected, focus, false)
-	if strings.ContainsAny(plain, "[]") || plain != art {
-		t.Error("colors off still injected tags or changed the art")
+	// Colors off drops kind and edge coloring but keeps the selection
+	// highlight, so the state stays readable on a monochrome terminal.
+	for _, ban := range []string{"[gold]", "[dodgerblue]", "[lightslategray]"} {
+		if strings.Contains(plain, ban) {
+			t.Errorf("colors off kept kind or edge tag %q:\n%s", ban, plain)
+		}
+	}
+	for _, want := range []string{
+		"[black:white]vm web-1[-:-]",
+		"[black:white]nic0[-:-]",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("colors off lost the selection highlight %q:\n%s", want, plain)
+		}
 	}
 }
 
@@ -368,8 +383,8 @@ func TestColorizeRelationsArtEscapesLabels(t *testing.T) {
 	// carrying brackets never opens a color region the app parses.
 	labels := map[string]string{"vm [odd] name": "green"}
 	line := "│   vm [odd] name   │"
-	want := "│   [green]vm [odd[] name[-]   │"
-	if got := colorizeRelationsLine(line, labels, nil, nil, providers.Relation{}); got != want {
+	want := "│   [green]vm [odd[] name[-:-]   │"
+	if got := colorizeRelationsLine(line, labels, nil, nil, providers.Relation{}, true); got != want {
 		t.Errorf("label with brackets not escaped: %q", got)
 	}
 }
@@ -451,14 +466,14 @@ func TestColorizeSelectedEdgeHighlights(t *testing.T) {
 	}}
 	art := renderMermaidArt(relationsMermaid(focus, res), 120)
 	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, res.Edges[0], focus, true)
-	if !strings.Contains(colored, "[lightslategray::b]nic0[-]") {
+	if !strings.Contains(colored, "[black:white]nic0[-:-]") {
 		t.Errorf("selected edge label not highlighted:\n%s", colored)
 	}
-	if !strings.Contains(colored, "[green::b]vm web-1[-]") {
+	if !strings.Contains(colored, "[black:white]vm web-1[-:-]") {
 		t.Errorf("focus node not highlighted:\n%s", colored)
 	}
 	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, providers.Relation{}, providers.ResourceRef{}, true)
-	if !strings.Contains(plain, "[lightslategray]nic0[-]") || strings.Contains(plain, ":b]") {
+	if !strings.Contains(plain, "[lightslategray]nic0[-:-]") || strings.Contains(plain, ":b]") {
 		t.Errorf("no selection should leave the art without bold tags:\n%s", plain)
 	}
 }
