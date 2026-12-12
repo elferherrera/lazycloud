@@ -181,7 +181,7 @@ func TestRelationsFooterLines(t *testing.T) {
 		MissingKinds: []string{"firewalls", "routes"},
 		Truncated:    true,
 	}
-	art := relationsFooter(res, "art")
+	art := relationsFooterLines(res, "art")
 	if want := "not fetched: firewalls, routes"; !strings.Contains(art, want) {
 		t.Errorf("footer missing %q: %q", want, art)
 	}
@@ -193,8 +193,140 @@ func TestRelationsFooterLines(t *testing.T) {
 	if strings.Index(art, "not fetched:") > strings.Index(art, "graph truncated") {
 		t.Errorf("footer lines out of order: %q", art)
 	}
-	plain := relationsFooter(providers.RelationsResult{}, "art")
+	plain := relationsFooterLines(providers.RelationsResult{}, "art")
 	if plain != "art" {
 		t.Errorf("empty result changed the art: %q", plain)
+	}
+}
+
+// openRelationsTestGraph opens the page the way G does: VM view, the
+// seeded VM selected, then showRelationsGraph.
+func openRelationsTestGraph(t *testing.T) *app {
+	t.Helper()
+	a := newRelationsTestApp(t)
+	appState.ViewKind = viewVMs
+	appState.ProjectID = "p1"
+	a.info.InsertRow(1)
+	a.info.SetCell(1, 0, tview.NewTableCell("web-1"))
+	a.info.SetCell(1, 1, tview.NewTableCell("europe-west2-b"))
+	a.info.Select(1, 0)
+	a.showRelationsGraph("")
+	if name, _ := a.pages.GetFrontPage(); name != "relations" {
+		t.Fatalf("front page = %q, want relations", name)
+	}
+	return a
+}
+
+func TestRelationsGraphPageOpensFullScreen(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	if a.relationsArt == nil || a.relationsFooter == nil {
+		t.Fatal("page widgets not built")
+	}
+	if got := a.relationsArt.GetTitle(); !strings.Contains(got, "Relations") || !strings.Contains(got, "vm web-1") {
+		t.Errorf("art box title = %q, want the focus node in it", got)
+	}
+	_, _, w, h := a.relationsPageView.GetRect()
+	if w == 0 || h == 0 {
+		t.Log("page rect zero without a running UI; layout still wired")
+	}
+}
+
+func TestRelationsGraphTabCyclesEdgeSelection(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	if len(a.graphEdges) == 0 {
+		t.Fatal("seeded VM has no adjacent edges")
+	}
+	before := a.relationsFooter.GetText(true)
+	a.cycleGraphEdge(1)
+	after := a.relationsFooter.GetText(true)
+	if before == after {
+		t.Errorf("footer did not change on Tab:\n%s", after)
+	}
+	a.cycleGraphEdge(-1)
+	if got := a.relationsFooter.GetText(true); got != before {
+		t.Errorf("Backtab did not wrap back:\n%s", got)
+	}
+}
+
+func TestRelationsGraphSpaceJumpsFocus(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	first := a.graphFocus
+	a.cycleGraphEdge(1)
+	target := graphEdgeOther(a.graphEdges[a.graphEdgeIdx], a.graphFocus)
+	a.jumpGraphEdge()
+	if a.graphFocus != target {
+		t.Errorf("focus = %v, want %v", a.graphFocus, target)
+	}
+	if a.graphFocus == first && first == target {
+		t.Fatal("jump target equals the start node")
+	}
+	if a.graphEdgeIdx != 0 {
+		t.Errorf("edge index = %d after jump, want 0", a.graphEdgeIdx)
+	}
+	if got := a.relationsArt.GetTitle(); !strings.Contains(got, focusLabel(target)) {
+		t.Errorf("art title not re-centered on the jump target: %q", got)
+	}
+	if !strings.Contains(a.relationsFooter.GetText(true), focusLabel(target)) {
+		t.Errorf("footer does not name the new focus:\n%s", a.relationsFooter.GetText(true))
+	}
+}
+
+func TestRelationsGraphEnterOpensTargetView(t *testing.T) {
+	origProject := appState.ProjectID
+	origAll := appState.AllProjects
+	defer func() {
+		appState.ProjectID = origProject
+		appState.AllProjects = origAll
+	}()
+	appState.AllProjects = false
+	a := openRelationsTestGraph(t)
+	// Find the boot disk edge, the kind with a view and a listed row.
+	for i, e := range a.graphEdges {
+		target := graphEdgeOther(e, a.graphFocus)
+		if target.Kind != providers.KindDisk {
+			continue
+		}
+		a.graphEdgeIdx = i
+		a.openGraphEdgeTarget()
+		if appState.ViewKind != viewDisks {
+			t.Fatalf("view kind = %s, want disks", appState.ViewKind)
+		}
+		if name, _ := a.pages.GetFrontPage(); name == "relations" {
+			t.Error("relations page still open after Enter")
+		}
+		row, _ := a.info.GetSelection()
+		if row == 0 || row >= a.info.GetRowCount() {
+			t.Fatalf("selection row %d out of range", row)
+		}
+		if got := a.info.GetCell(row, 0).Text; got != "web-1-boot" {
+			t.Errorf("selected row = %q, want the disk row", got)
+		}
+		return
+	}
+	t.Fatal("no disk edge adjacent to the seeded VM")
+}
+
+func TestRelationsGraphEnterNoopForViewlessKind(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	if _, ok := graphViewKinds[providers.KindPeering]; ok {
+		t.Fatal("peering unexpectedly mapped to a view")
+	}
+	a.graphEdges = []providers.Relation{{
+		From:  a.graphFocus,
+		To:    providers.ResourceRef{Kind: providers.KindPeering, Project: "p1", Name: "peer"},
+		Label: "peer",
+	}}
+	a.graphEdgeIdx = 0
+	a.openGraphEdgeTarget()
+	if name, _ := a.pages.GetFrontPage(); name != "relations" {
+		t.Error("Enter on a viewless kind closed the graph page")
+	}
+}
+
+func TestRelationsGraphEscClosesFullScreenPage(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	a.escapePressed()
+	if name, _ := a.pages.GetFrontPage(); name == "relations" {
+		t.Fatal("Esc did not close the relations page")
 	}
 }

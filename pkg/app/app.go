@@ -73,6 +73,19 @@ type app struct {
 	// the small-screen height clamp.
 	settingsPanel tview.Primitive
 	settingsOpen  atomic.Bool
+
+	// relations graph page state: the focus node the art is centered on,
+	// the edges touching it (resolver order, stable) and the selected
+	// edge the footer names. graphMode keeps the G vs f depth across jumps.
+	graphFocus      providers.ResourceRef
+	graphEdges      []providers.Relation
+	graphEdgeIdx    int
+	graphMode       string
+	relationsArt    *tview.TextView
+	relationsFooter *tview.TextView
+	// relationsPageView is the full-screen Flex built once and reused
+	// for every focus change, since the page is removed on Esc.
+	relationsPageView tview.Primitive
 }
 
 func newSummaryPanel() *tview.TextView {

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+
 	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
@@ -90,8 +93,164 @@ func relationsGraphRowSelected(a *app) bool {
 	return row > 0 && row < a.info.GetRowCount()
 }
 
-// showRelationsGraph opens the relations overlay for the selected
-// row. "full" widens the walk from the neighbors view to the default
+// relationsGraphKeys is the input capture of the relations page's
+// focused art view. The global capture runs first and swallows Esc
+// (escapePressed closes the page), so only Tab, Backtab, Space and
+// Enter need handling here; every other key falls through untouched.
+func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
+	switch event.Key() {
+	case tcell.KeyTab:
+		a.cycleGraphEdge(1)
+		return nil
+	case tcell.KeyBacktab:
+		a.cycleGraphEdge(-1)
+		return nil
+	case tcell.KeyRune:
+		if event.Rune() == ' ' {
+			a.jumpGraphEdge()
+			return nil
+		}
+	case tcell.KeyEnter:
+		a.openGraphEdgeTarget()
+		return nil
+	}
+	return event
+}
+
+// cycleGraphEdge moves the edge selection, wrapping at both ends, and
+// repaints the footer line.
+func (a *app) cycleGraphEdge(dir int) {
+	if len(a.graphEdges) == 0 {
+		return
+	}
+	a.graphEdgeIdx = (a.graphEdgeIdx + dir + len(a.graphEdges)) % len(a.graphEdges)
+	a.renderRelationsFooter()
+}
+
+// jumpGraphEdge moves the graph focus to the other end of the selected
+// edge and re-renders the page centered on it. The resolver read is
+// cache-only and synchronous, same call pattern as opening the page.
+func (a *app) jumpGraphEdge() {
+	if len(a.graphEdges) == 0 {
+		return
+	}
+	target := graphEdgeOther(a.graphEdges[a.graphEdgeIdx], a.graphFocus)
+	a.showRelationsGraphFor(target, a.graphMode)
+}
+
+// openGraphEdgeTarget opens the selected edge's target node in the view
+// that lists it and selects its row. Kinds without a view are a no-op,
+// so Enter never throws the user out of the graph.
+func (a *app) openGraphEdgeTarget() {
+	if len(a.graphEdges) == 0 {
+		return
+	}
+	target := graphEdgeOther(a.graphEdges[a.graphEdgeIdx], a.graphFocus)
+	kind, ok := graphViewKinds[target.Kind]
+	if !ok {
+		return
+	}
+	viewKind := kind()
+	if _, listed := views[viewKind]; !listed {
+		return
+	}
+	if target.Project != "" && target.Project != appState.ProjectID {
+		appState.ProjectID = target.Project
+	}
+	if target.Zone != "" {
+		appState.Zone = target.Zone
+	}
+	a.setView(viewKind)
+	a.pages.RemovePage("relations")
+	a.tapp.SetFocus(a.info)
+	for row := 1; row < a.info.GetRowCount(); row++ {
+		if cell := a.info.GetCell(row, 0); cell != nil && cell.Text == target.Name {
+			a.info.Select(row, 0)
+			break
+		}
+	}
+}
+
+// graphViewKinds maps relations kinds to the view kind listing them.
+// A missing entry or a nil func means Enter has nowhere to land. The
+// all-projects variants stay reachable through each viewKind helper,
+// which reads appState.AllProjects.
+var graphViewKinds = map[string]func() viewKind{
+	providers.KindVM:          vmsViewKind,
+	providers.KindDisk:        disksViewKind,
+	providers.KindNetwork:     networksViewKind,
+	providers.KindSubnet:      subnetsViewKind,
+	providers.KindSA:          accountsViewKind,
+	providers.KindBucket:      bucketsViewKind,
+	providers.KindFirewall:    firewallsViewKind,
+	providers.KindIP:          ipsViewKind,
+	providers.KindLB:          lbsViewKind,
+	providers.KindCluster:     clustersViewKind,
+	providers.KindNodePool:    func() viewKind { return viewNodePools },
+	providers.KindWorkload:    func() viewKind { return viewWorkloads },
+	providers.KindDNSZone:     dnsZonesViewKind,
+	providers.KindDNSRecord:   func() viewKind { return viewDNSRecords },
+	providers.KindRoute:       routesViewKind,
+	providers.KindSnapshot:    snapshotsViewKind,
+	providers.KindImage:       imagesViewKind,
+	providers.KindReservation: reservationsViewKind,
+	providers.KindVPN:         vpnsViewKind,
+}
+
+// subnetsViewKind mirrors the per-kind helpers in state.go: the firewall
+// view nests subnets, so the graph has no subnet rows of its own.
+func subnetsViewKind() viewKind {
+	return firewallsViewKind()
+}
+
+// graphEdgeOther returns the end of e that is not from, or the empty ref
+// when neither end matches (never happens with focus-filtered edges).
+func graphEdgeOther(e providers.Relation, from providers.ResourceRef) providers.ResourceRef {
+	if e.From == from {
+		return e.To
+	}
+	return e.From
+}
+
+// renderRelationsFooter paints the footer lines: the focus node, the
+// selected edge, and the key hints.
+func (a *app) renderRelationsFooter() {
+	if a.relationsFooter == nil {
+		return
+	}
+	text := focusLabel(a.graphFocus) + "\n"
+	if len(a.graphEdges) == 0 {
+		text += "no edges\n"
+	} else {
+		edge := a.graphEdges[a.graphEdgeIdx]
+		label := edge.Label
+		if label == "" {
+			label = "edge"
+		}
+		target := graphEdgeOther(edge, a.graphFocus)
+		text += fmt.Sprintf("%d/%d: %s -> %s\n", a.graphEdgeIdx+1, len(a.graphEdges), label, focusLabel(target))
+	}
+	text += "tab edges, space jump, enter open, esc close"
+	a.relationsFooter.SetText(text)
+}
+
+// graphFocusEdges keeps the edges touching focus, in resolver order,
+// and drops self loops.
+func graphFocusEdges(focus providers.ResourceRef, res providers.RelationsResult) []providers.Relation {
+	var edges []providers.Relation
+	for _, e := range res.Edges {
+		if e.From == e.To {
+			continue
+		}
+		if e.From == focus || e.To == focus {
+			edges = append(edges, e)
+		}
+	}
+	return edges
+}
+
+// showRelationsGraph opens the relations page for the selected row.
+// "full" widens the walk from the neighbors view to the default
 // full-graph depth. Relations resolve from the cache in microseconds,
 // so the render runs synchronously instead of the async loading path.
 func (a *app) showRelationsGraph(mode string) {
@@ -99,6 +258,14 @@ func (a *app) showRelationsGraph(mode string) {
 	if !ok {
 		return
 	}
+	a.showRelationsGraphFor(focus, mode)
+}
+
+// showRelationsGraphFor centers the relations page on focus. Every
+// navigation step ends here with a fresh resolver read, so graph state
+// never goes stale: the edges are re-derived from the cache on each
+// focus change and nothing is cached beyond the render itself.
+func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	depth := 1
 	title := "Relations"
 	if mode == "full" {
@@ -115,24 +282,54 @@ func (a *app) showRelationsGraph(mode string) {
 		a.statusText("[red]Failed to load relations: [-]" + err.Error())
 		return
 	}
+	a.graphFocus = focus
+	a.graphEdges = graphFocusEdges(focus, res)
+	a.graphEdgeIdx = 0
+	a.graphMode = mode
 	art := renderMermaidArt(relationsMermaid(focus, res), a.overlayArtWidth())
 	if len(res.Edges) == 0 {
 		art = "No relations found: " + focusLabel(focus) + "\n" + art
 	}
-	art = relationsFooter(res, art)
-	overlay, text := a.newArtOverlay(fmt.Sprintf(" %s: %s ", title, focusLabel(focus)), art)
+	art = relationsFooterLines(res, art)
+	if a.relationsArt == nil {
+		a.buildRelationsPage()
+	}
+	a.relationsArt.SetTitle(fmt.Sprintf(" %s: %s ", title, focusLabel(focus)))
+	a.relationsArt.SetText(art)
+	a.renderRelationsFooter()
 	a.pages.RemovePage("relations")
-	a.pages.AddPage("relations", overlay, true, true)
-	a.tapp.SetFocus(text)
+	a.pages.AddPage("relations", a.relationsPage(), true, true)
+	a.tapp.SetFocus(a.relationsArt)
+}
+
+// buildRelationsPage wires the full-screen page widgets once.
+func (a *app) buildRelationsPage() {
+	title := tview.NewTextView().SetDynamicColors(true).SetTextAlign(tview.AlignCenter)
+	title.SetText("Relations graph")
+	a.relationsArt = tview.NewTextView().SetDynamicColors(true).SetWrap(false).SetScrollable(true)
+	a.relationsArt.SetBorder(true)
+	a.relationsArt.SetTitleColor(theme.titleColor())
+	a.relationsArt.SetInputCapture(a.relationsGraphKeys)
+	a.relationsFooter = tview.NewTextView().SetDynamicColors(true)
+	a.relationsFooter.SetTextAlign(tview.AlignCenter)
+	page := tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(title, 1, 0, false).
+		AddItem(a.relationsArt, 0, 1, true).
+		AddItem(a.relationsFooter, 3, 0, false)
+	a.relationsPageView = page
+}
+
+func (a *app) relationsPage() tview.Primitive {
+	return a.relationsPageView
 }
 
 // fullGraphDepth is where the full-graph walk stops when nothing else
 // does first; the node budget usually beats it on hub-heavy graphs.
 const fullGraphDepth = 4
 
-// relationsFooter appends the honest-gap lines under the art: missing
-// kinds first, truncation after, matching the overlay footer order.
-func relationsFooter(res providers.RelationsResult, art string) string {
+// relationsFooterLines appends the honest-gap lines under the art:
+// missing kinds first, truncation after, matching the page footer order.
+func relationsFooterLines(res providers.RelationsResult, art string) string {
 	if len(res.MissingKinds) > 0 {
 		art = art + "\nnot fetched: " + strings.Join(res.MissingKinds, ", ")
 	}
