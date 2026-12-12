@@ -19,3 +19,9 @@ func gcpFetchers() Fetchers {
 		IAMBindings:     gcp.ListProjectIAMPolicy,
 	}
 }
+
+// gcpRelations resolves the relations graph from the cache the GCP
+// fetchers fill.
+func gcpRelations() RelationsFunc {
+	return gcp.Relations
+}

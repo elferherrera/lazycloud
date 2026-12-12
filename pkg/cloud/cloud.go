@@ -54,6 +54,12 @@ type Fetchers struct {
 	IAMBindings     func(string) ([]providers.IAMBinding, error)
 }
 
+// RelationsFunc resolves the relations graph around a focus resource
+// from the cache the cloud's fetchers fill. It never fetches: kinds
+// missing from the cache land in MissingKinds so the UI can name the
+// gap instead of inventing edges.
+type RelationsFunc func(cache *providers.Cache, req providers.RelationsRequest) (providers.RelationsResult, error)
+
 // Provider is everything lazycloud needs from one cloud: its name, the
 // fetchers behind the shared nouns, and the cache file that stores
 // them. Cache and fetchers travel together so an invocation never
@@ -63,6 +69,10 @@ type Provider struct {
 	Name string
 	// Fetchers backs the shared resource nouns.
 	Fetchers Fetchers
+	// Relations resolves the resource graph around a focus resource
+	// from the cache. Empty for clouds that do not map relations yet;
+	// the UI hides the graph entry for those instead of erroring.
+	Relations RelationsFunc
 	// TableHeaders overrides the --table columns for a noun. Keys are
 	// resource nouns ("projects"); absent means the standard columns,
 	// so a cloud only overrides what its data actually reshapes.
@@ -94,9 +104,10 @@ var providersByName = map[string]Provider{}
 
 func init() {
 	Register(Provider{
-		Name:     GCP,
-		Fetchers: gcpFetchers(),
-		NewCache: providers.NewCache,
+		Name:      GCP,
+		Fetchers:  gcpFetchers(),
+		Relations: gcpRelations(),
+		NewCache:  providers.NewCache,
 	})
 }
 
