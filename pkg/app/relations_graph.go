@@ -362,14 +362,14 @@ func colorizeRelationsArt(art string, labels map[string]string, edges []provider
 		}
 	}
 	if selected.Label != "" {
-		edgeLabels[selected.Label] = ":" + graphEdgeColor + ":reverse"
+		edgeLabels[selected.Label] = ":" + graphEdgeColor + ":r"
 	}
 	hiliteLabels := map[string]string{}
 	if focusNode.Name != "" {
 		if color, ok := graphKindColors[focusNode.Kind]; ok {
-			hiliteLabels[focusLabel(focusNode)] = ":" + color + ":reverse"
+			hiliteLabels[focusLabel(focusNode)] = ":" + color + ":r"
 		} else {
-			hiliteLabels[focusLabel(focusNode)] = "black:white:reverse"
+			hiliteLabels[focusLabel(focusNode)] = "black:white:r"
 		}
 		// The plain kind color would tie with the reverse-video tag on
 		// map iteration order, so the plain entry steps aside.
@@ -413,7 +413,7 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		}
 		if bestLen > 0 {
 			if _, isEdge := edgeLabels[best]; isEdge {
-				arrowSelected = strings.HasSuffix(bestColor, ":reverse")
+				arrowSelected = strings.HasSuffix(bestColor, ":r")
 			}
 			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-]")
 			line = line[bestLen:]
@@ -423,7 +423,7 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 		if graphArrowGlyphs[r] {
 			color := graphEdgeColor
 			if arrowSelected {
-				color = ":" + graphEdgeColor + ":reverse"
+				color = ":" + graphEdgeColor + ":r"
 			}
 			sb.WriteString("[" + color + "]" + string(r) + "[-]")
 			line = line[size:]
