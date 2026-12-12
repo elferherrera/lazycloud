@@ -10,65 +10,94 @@ import (
 // Relations walks the cached payloads and returns the edges around
 // the focus resource. It reads the cache only: whatever was never
 // fetched lands in MissingKinds instead of triggering a fetch, so the
-// caller can name the gap. The kind switch is the whole GCP mapping;
-// Nebius implements the same shape with its own vocabulary.
+// caller can name the gap. Depth 1 is the neighbors view; each extra
+// depth expands the previous frontier through the same one-hop
+// resolvers, and the node budget is the real cap: when it stops the
+// walk early, Truncated says so.
+// The one-hop funcs emit edges from their focus outward; reverse
+// links (say, which VMs use a SA) only appear when the scanned kind is
+// itself the focus node, so a multi-hop walk stays a tree-ish DAG.
 func Relations(cache *providers.Cache, req providers.RelationsRequest) (providers.RelationsResult, error) {
 	r := resolver{cache: cache, project: req.Focus.Project, budget: req.NodeBudget}
 	if r.budget <= 0 {
 		r.budget = defaultNodeBudget
 	}
-	r.add(req.Focus) // the focus itself is never truncated away
-	// Depth 1 is the neighbors view. Multi-hop walking is PR 4; until
-	// then a deeper request just clamps to the same single hop.
-	switch req.Focus.Kind {
-	case providers.KindVM:
-		r.vmEdges(req.Focus)
-	case providers.KindDisk:
-		r.diskEdges(req.Focus)
-	case providers.KindNetwork:
-		r.networkEdges(req.Focus)
-	case providers.KindSA:
-		r.saEdges(req.Focus)
-	case providers.KindSubnet:
-		r.subnetEdges(req.Focus)
-	case providers.KindFirewall:
-		r.firewallEdges(req.Focus)
-	case providers.KindIP:
-		r.ipEdges(req.Focus)
-	case providers.KindLB:
-		r.lbEdges(req.Focus)
-	case providers.KindIG:
-		r.igEdges(req.Focus)
-	case providers.KindTemplate:
-		r.templateEdges(req.Focus)
-	case providers.KindCluster:
-		r.clusterEdges(req.Focus)
-	case providers.KindNodePool:
-		r.nodepoolEdges(req.Focus)
-	case providers.KindWorkload:
-		r.workloadEdges(req.Focus)
-	case providers.KindDNSZone:
-		r.dnszoneEdges(req.Focus)
-	case providers.KindDNSRecord:
-		r.dnsrecordEdges(req.Focus)
-	case providers.KindSnapshot:
-		r.snapshotEdges(req.Focus)
-	case providers.KindImage:
-		r.imageEdges(req.Focus)
-	case providers.KindPeering:
-		r.peeringEdges(req.Focus)
-	case providers.KindRoute:
-		routeEdges(&r, req.Focus)
-	case providers.KindBucket:
-		r.bucketEdges(req.Focus)
-	case providers.KindReservation:
-		r.reservationEdges(req.Focus)
-	case providers.KindVPN:
-		r.vpnEdges(req.Focus)
-	default:
-		return providers.RelationsResult{}, nil
+	depth := req.Depth
+	if depth < 1 {
+		depth = 1
 	}
-	return providers.RelationsResult{Edges: r.edges, MissingKinds: r.missing()}, nil
+	r.add(req.Focus) // the focus itself is never truncated away
+	frontier := []providers.ResourceRef{req.Focus}
+	for d := 0; d < depth && len(frontier) > 0; d++ {
+		var next []providers.ResourceRef
+		for _, node := range frontier {
+			before := make(map[providers.ResourceRef]bool, len(r.nodes))
+			for n := range r.nodes {
+				before[n] = true
+			}
+			r.resolveOne(node)
+			// Nodes this hop linked for the first time are the next
+			// frontier; the graph is budget-capped, so the snapshot copy
+			// stays small.
+			for n := range r.nodes {
+				if !before[n] {
+					next = append(next, n)
+				}
+			}
+		}
+		frontier = next
+	}
+	return providers.RelationsResult{Edges: r.edges, MissingKinds: r.missing(), Truncated: r.truncated}, nil
+}
+
+// resolveOne runs the focus-kind switch for one node of the walk.
+func (r *resolver) resolveOne(focus providers.ResourceRef) {
+	switch focus.Kind {
+	case providers.KindVM:
+		r.vmEdges(focus)
+	case providers.KindDisk:
+		r.diskEdges(focus)
+	case providers.KindNetwork:
+		r.networkEdges(focus)
+	case providers.KindSA:
+		r.saEdges(focus)
+	case providers.KindSubnet:
+		r.subnetEdges(focus)
+	case providers.KindFirewall:
+		r.firewallEdges(focus)
+	case providers.KindIP:
+		r.ipEdges(focus)
+	case providers.KindLB:
+		r.lbEdges(focus)
+	case providers.KindIG:
+		r.igEdges(focus)
+	case providers.KindTemplate:
+		r.templateEdges(focus)
+	case providers.KindCluster:
+		r.clusterEdges(focus)
+	case providers.KindNodePool:
+		r.nodepoolEdges(focus)
+	case providers.KindWorkload:
+		r.workloadEdges(focus)
+	case providers.KindDNSZone:
+		r.dnszoneEdges(focus)
+	case providers.KindDNSRecord:
+		r.dnsrecordEdges(focus)
+	case providers.KindSnapshot:
+		r.snapshotEdges(focus)
+	case providers.KindImage:
+		r.imageEdges(focus)
+	case providers.KindPeering:
+		r.peeringEdges(focus)
+	case providers.KindRoute:
+		routeEdges(r, focus)
+	case providers.KindBucket:
+		r.bucketEdges(focus)
+	case providers.KindReservation:
+		r.reservationEdges(focus)
+	case providers.KindVPN:
+		r.vpnEdges(focus)
+	}
 }
 
 // defaultNodeBudget keeps a graph legible in a terminal: mmaid lays
@@ -77,12 +106,13 @@ func Relations(cache *providers.Cache, req providers.RelationsRequest) (provider
 const defaultNodeBudget = 25
 
 type resolver struct {
-	cache   *providers.Cache
-	project string
-	budget  int
-	nodes   map[providers.ResourceRef]bool
-	edges   []providers.Relation
-	kinds   map[string]bool // kinds touched, even when empty
+	cache     *providers.Cache
+	project   string
+	budget    int
+	nodes     map[providers.ResourceRef]bool
+	edges     []providers.Relation
+	kinds     map[string]bool // kinds touched, even when empty
+	truncated bool            // budget rejected at least one node
 }
 
 // add records a node, reporting whether the graph still has room.
@@ -106,6 +136,9 @@ func (r *resolver) edge(from, to providers.ResourceRef, label string) {
 	r.recordKind(from.Kind)
 	r.recordKind(to.Kind)
 	if !r.add(from) || !r.add(to) {
+		if len(r.nodes) >= r.budget {
+			r.truncated = true
+		}
 		return
 	}
 	r.edges = append(r.edges, providers.Relation{From: from, To: to, Label: label})

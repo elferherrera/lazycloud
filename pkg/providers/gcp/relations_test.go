@@ -611,3 +611,62 @@ func TestRelationsVPN(t *testing.T) {
 		}
 	}
 }
+
+func TestRelationsDepth2Walk(t *testing.T) {
+	cache := seedCache(t)
+	// web-1 -> data-2 (disk) -> debian-12 (source image) proves two
+	// hops: the disk's payload names the image only the second
+	// resolver round can reach.
+	res, err := Relations(cache, providers.RelationsRequest{
+		Focus: providers.ResourceRef{Kind: providers.KindVM, Project: "proj-1", Zone: "europe-west1-b", Name: "web-1"},
+		Depth: 2,
+	})
+	if err != nil {
+		t.Fatalf("Relations() error = %v", err)
+	}
+	imageSeen := false
+	for _, e := range res.Edges {
+		if e.To.Kind == "image" && e.To.Name == "debian-12" && e.Label == "source image" {
+			imageSeen = true
+		}
+	}
+	if !imageSeen {
+		t.Fatalf("depth 2 did not reach the disk source image: %+v", res.Edges)
+	}
+}
+
+func TestRelationsDepth1StopsAtNeighbors(t *testing.T) {
+	cache := seedCache(t)
+	res, err := Relations(cache, providers.RelationsRequest{
+		Focus: providers.ResourceRef{Kind: providers.KindVM, Project: "proj-1", Zone: "europe-west1-b", Name: "web-1"},
+		Depth: 1,
+	})
+	if err != nil {
+		t.Fatalf("Relations() error = %v", err)
+	}
+	for _, e := range res.Edges {
+		if e.To.Kind == "image" {
+			t.Fatalf("depth 1 walked past the neighbors: %+v", res.Edges)
+		}
+	}
+}
+
+func TestRelationsTruncatedFlag(t *testing.T) {
+	cache := seedCache(t)
+	// Budget 2 = focus + one new edge target; the walk drops the rest
+	// and the truncation flag says so. The subnet back-edge to the
+	// focus still appears because both nodes are already in budget.
+	res, err := Relations(cache, providers.RelationsRequest{
+		Focus: providers.ResourceRef{Kind: providers.KindVM, Project: "proj-1", Zone: "europe-west1-b", Name: "web-1"},
+		Depth: 4, NodeBudget: 2,
+	})
+	if err != nil {
+		t.Fatalf("Relations() error = %v", err)
+	}
+	if len(res.Edges) != 2 {
+		t.Fatalf("budget 2 produced %d edges, want 2: %+v", len(res.Edges), res.Edges)
+	}
+	if !res.Truncated {
+		t.Fatal("Truncated = false, want true")
+	}
+}

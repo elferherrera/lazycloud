@@ -90,20 +90,27 @@ func relationsGraphRowSelected(a *app) bool {
 	return row > 0 && row < a.info.GetRowCount()
 }
 
-// showRelationsGraph opens the neighbors overlay for the selected row.
-// Relations resolve from the cache in microseconds, so the render runs
-// synchronously instead of the async loading path.
-func (a *app) showRelationsGraph() {
+// showRelationsGraph opens the relations overlay for the selected
+// row. "full" widens the walk from the neighbors view to the default
+// full-graph depth. Relations resolve from the cache in microseconds,
+// so the render runs synchronously instead of the async loading path.
+func (a *app) showRelationsGraph(mode string) {
 	focus, ok := relationsRefFromRow(a)
 	if !ok {
 		return
+	}
+	depth := 1
+	title := "Relations"
+	if mode == "full" {
+		depth = fullGraphDepth
+		title = "Relations (full)"
 	}
 	provider, err := cloud.Get("")
 	if err != nil || provider.Relations == nil {
 		a.statusText("[red]Relations not available for this cloud[-]")
 		return
 	}
-	res, err := provider.Relations(a.cache, providers.RelationsRequest{Focus: focus, Depth: 1})
+	res, err := provider.Relations(a.cache, providers.RelationsRequest{Focus: focus, Depth: depth})
 	if err != nil {
 		a.statusText("[red]Failed to load relations: [-]" + err.Error())
 		return
@@ -112,13 +119,38 @@ func (a *app) showRelationsGraph() {
 	if len(res.Edges) == 0 {
 		art = "No relations found: " + focusLabel(focus) + "\n" + art
 	}
-	if len(res.MissingKinds) > 0 {
-		art = art + "\nnot fetched: " + strings.Join(res.MissingKinds, ", ")
-	}
-	overlay, text := a.newArtOverlay(fmt.Sprintf(" Relations: %s ", focusLabel(focus)), art)
+	art = relationsFooter(res, art)
+	overlay, text := a.newArtOverlay(fmt.Sprintf(" %s: %s ", title, focusLabel(focus)), art)
 	a.pages.RemovePage("relations")
 	a.pages.AddPage("relations", overlay, true, true)
 	a.tapp.SetFocus(text)
+}
+
+// fullGraphDepth is where the full-graph walk stops when nothing else
+// does first; the node budget usually beats it on hub-heavy graphs.
+const fullGraphDepth = 4
+
+// relationsFooter appends the honest-gap lines under the art: missing
+// kinds first, truncation after, matching the overlay footer order.
+func relationsFooter(res providers.RelationsResult, art string) string {
+	if len(res.MissingKinds) > 0 {
+		art = art + "\nnot fetched: " + strings.Join(res.MissingKinds, ", ")
+	}
+	if res.Truncated {
+		art = art + fmt.Sprintf("\ngraph truncated at %d nodes", len(res.Edges)+countTruncationNodes(res.Edges))
+	}
+	return art
+}
+
+// countTruncationNodes counts the distinct nodes the edges touch,
+// which is the budget number the truncation line names.
+func countTruncationNodes(edges []providers.Relation) int {
+	seen := map[providers.ResourceRef]bool{}
+	for _, e := range edges {
+		seen[e.From] = true
+		seen[e.To] = true
+	}
+	return len(seen)
 }
 
 // overlayArtWidth is the render width for art overlays: the terminal

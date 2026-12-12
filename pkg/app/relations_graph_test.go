@@ -158,3 +158,43 @@ func TestRelationsGraphEscCloses(t *testing.T) {
 		t.Fatal("Esc did not close the relations overlay")
 	}
 }
+
+func TestGraphModeArg(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"full"}, "full"},
+		{[]string{"other"}, ""},
+	}
+	for _, c := range cases {
+		if got := graphMode(c.args); got != c.want {
+			t.Errorf("graphMode(%v) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+func TestRelationsFooterLines(t *testing.T) {
+	res := providers.RelationsResult{
+		Edges:        []providers.Relation{},
+		MissingKinds: []string{"firewalls", "routes"},
+		Truncated:    true,
+	}
+	art := relationsFooter(res, "art")
+	if want := "not fetched: firewalls, routes"; !strings.Contains(art, want) {
+		t.Errorf("footer missing %q: %q", want, art)
+	}
+	if !strings.Contains(art, "graph truncated at ") {
+		t.Errorf("footer missing truncation line: %q", art)
+	}
+	// Missing kinds land before the truncation line, matching the
+	// overlay footer order.
+	if strings.Index(art, "not fetched:") > strings.Index(art, "graph truncated") {
+		t.Errorf("footer lines out of order: %q", art)
+	}
+	plain := relationsFooter(providers.RelationsResult{}, "art")
+	if plain != "art" {
+		t.Errorf("empty result changed the art: %q", plain)
+	}
+}

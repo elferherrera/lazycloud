@@ -264,12 +264,23 @@ func init() {
 		{key: 'g', desc: "open in GCP console", run: (*app).openConsole},
 		{
 			key:     'G',
-			desc:    "relations graph for row",
+			desc:    "relations graph",
 			visible: graphRefableView,
 			enabled: func(a *app) bool {
 				return graphRefableView() && relationsGraphRowSelected(a)
 			},
-			run: (*app).showRelationsGraph,
+			run: func(a *app) { a.showRelationsGraph("") },
+		},
+		{
+			// f doubles as the clusters-view audit-log key; elsewhere it is
+			// free, and the dispatcher takes the first enabled entry.
+			key:     'f',
+			desc:    "full graph",
+			visible: func() bool { return graphRefableView() && !inClustersView() },
+			enabled: func(a *app) bool {
+				return graphRefableView() && !inClustersView() && relationsGraphRowSelected(a)
+			},
+			run: func(a *app) { a.showRelationsGraph("full") },
 		},
 		{
 			key:     'l',

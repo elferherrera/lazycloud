@@ -86,6 +86,8 @@ Press `?` inside the TUI for the always up-to-date help overlay.
 | `U` | Refresh every view of the current project, one after another (the status bar shows the view being fetched) |
 | `y` | Copy focused row (JSON) to clipboard |
 | `v` | Show focused row details |
+| `G` | Relations graph for the focused row (depth-1 neighbors, from cache; `:graph` also works) |
+| `f` | Full relations graph for the focused row (depth walk to the node budget; `:graph full` also works) |
 | `g` | Open focused resource in GCP Console |
 | `a` | Toggle all-projects view |
 | `space` | Projects view with the filter ready to type |
@@ -136,6 +138,7 @@ Anything with arguments or not matching a view name is treated as a command; unk
 |---|---|
 | `:sort asc <column>` / `:sort desc <column>` | Sort the currently visible rows by a column (the active filter, if any, stays active). The column name matches the view headers case-insensitively, spaces allowed (e.g. `:sort asc name`, `:sort desc machine type`) |
 | `:write <file>` | Write the currently visible rows to a file in the current folder: `*.csv` writes the table (headers + visible columns), `*.json` / `*.yaml` write the full resource details of every visible element |
+| `:graph [full]` | Relations graph for the selected row: neighbors by default, `full` walks the graph up to the node budget (kinds never fetched are named in a footer) |
 
 ### Context-sensitive
 
