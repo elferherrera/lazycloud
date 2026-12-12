@@ -330,3 +330,65 @@ func TestRelationsGraphEscClosesFullScreenPage(t *testing.T) {
 		t.Fatal("Esc did not close the relations page")
 	}
 }
+
+func TestColorizeRelationsArtTags(t *testing.T) {
+	focus := providers.ResourceRef{Kind: providers.KindVM, Project: "p1", Zone: "europe-west2-b", Name: "web-1"}
+	res := providers.RelationsResult{Edges: []providers.Relation{
+		{From: focus, To: providers.ResourceRef{Kind: providers.KindSubnet, Project: "p1", Region: "europe-west2", Name: "main"}, Label: "nic0"},
+		{From: focus, To: providers.ResourceRef{Kind: providers.KindDisk, Project: "p1", Zone: "europe-west2-b", Name: "web-1-boot"}, Label: "boot disk"},
+	}}
+	art := renderMermaidArt(relationsMermaid(focus, res), 120)
+	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, true)
+	for _, want := range []string{
+		"[green]vm web-1[-]",
+		"[mediumspringgreen]subnet main[-]",
+		"[dodgerblue]disk web-1-boot[-]",
+		"[lightslategray]nic0[-]",
+		"[lightslategray]boot disk[-]",
+		"[lightslategray]▼[-]",
+	} {
+		if !strings.Contains(colored, want) {
+			t.Errorf("colored art missing %q:\n%s", want, colored)
+		}
+	}
+	// Box structure stays untagged.
+	if strings.Contains(colored, "┌[") || strings.Contains(colored, "]┐") {
+		t.Errorf("box borders carry color tags:\n%s", colored)
+	}
+	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, false)
+	if strings.ContainsAny(plain, "[]") || plain != art {
+		t.Error("colors off still injected tags or changed the art")
+	}
+}
+
+func TestColorizeRelationsArtEscapesLabels(t *testing.T) {
+	// tview.Escape neutralizes tag-like chunks as [x[], so a label
+	// carrying brackets never opens a color region the app parses.
+	labels := map[string]string{"vm [odd] name": "green"}
+	line := "│   vm [odd] name   │"
+	want := "│   [green]vm [odd[] name[-]   │"
+	if got := colorizeRelationsLine(line, labels, nil); got != want {
+		t.Errorf("label with brackets not escaped: %q", got)
+	}
+}
+
+func TestApplySettingsPersistsGraphColors(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	originalTheme := theme
+	originalGraphColors := graphColorsEnabled
+	t.Cleanup(func() {
+		theme = originalTheme
+		graphColorsEnabled = originalGraphColors
+	})
+	a := settingsTestApp(t)
+	graphColorsEnabled = false
+	a.applySettings()
+	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig(), defaultGraphConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Graph.Colors {
+		t.Error("graph colors toggle not persisted as disabled")
+	}
+}

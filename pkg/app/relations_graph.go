@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -234,6 +235,10 @@ func (a *app) renderRelationsFooter() {
 	a.relationsFooter.SetText(text)
 }
 
+// graphColorsEnabled is the settings toggle behind Graph.Colors; on by
+// default, off strips the color tags from the graph art.
+var graphColorsEnabled = true
+
 // graphFocusEdges keeps the edges touching focus, in resolver order,
 // and drops self loops.
 func graphFocusEdges(focus providers.ResourceRef, res providers.RelationsResult) []providers.Relation {
@@ -247,6 +252,128 @@ func graphFocusEdges(focus providers.ResourceRef, res providers.RelationsResult)
 		}
 	}
 	return edges
+}
+
+// graphKindColors maps relations kinds to tcell named colors for the
+// graph art. Distinct hues for the kinds that share a graph often;
+// unrelated kinds may repeat a color but neighbors never do.
+var graphKindColors = map[string]string{
+	providers.KindVM:          "green",
+	providers.KindDisk:        "dodgerblue",
+	providers.KindSubnet:      "mediumspringgreen",
+	providers.KindIP:          "cyan",
+	providers.KindSA:          "magenta",
+	providers.KindBucket:      "yellow",
+	providers.KindLB:          "orange",
+	providers.KindCluster:     "aqua",
+	providers.KindDNSZone:     "violet",
+	providers.KindDNSRecord:   "blueviolet",
+	providers.KindRoute:       "khaki",
+	providers.KindFirewall:    "firebrick",
+	providers.KindNetwork:     "deepskyblue",
+	providers.KindNodePool:    "turquoise",
+	providers.KindWorkload:    "lime",
+	providers.KindReservation: "gray",
+	providers.KindIG:          "coral",
+	providers.KindTemplate:    "lightpink",
+	providers.KindSnapshot:    "steelblue",
+	providers.KindImage:       "slategray",
+	providers.KindPeering:     "goldenrod",
+	providers.KindVPN:         "orchid",
+}
+
+// graphEdgeColor colors arrows and edge labels.
+const graphEdgeColor = "lightslategray"
+
+// graphArrowGlyphs are the arrow glyphs mmaid draws between boxes.
+var graphArrowGlyphs = map[rune]bool{
+	'►': true,
+	'◄': true,
+	'▲': true,
+	'▼': true,
+}
+
+// colorizeRelationsArt adds tview color tags to the rendered art. Node
+// label lines take the node's kind color, arrow glyphs and edge label
+// lines take the edge color; box borders and structure stay untagged.
+// Every line and glyph is escaped first, so labels carrying brackets
+// or [x] chunks never turn into accidental tags. labels maps the exact
+// node label text (as generated in the mermaid source) to its kind.
+func colorizeRelationsArt(art string, labels map[string]string, edges []providers.Relation, colorsOn bool) string {
+	if !colorsOn {
+		return art
+	}
+	edgeLabels := map[string]bool{}
+	for _, e := range edges {
+		if e.Label != "" {
+			edgeLabels[e.Label] = true
+		}
+	}
+	lines := strings.Split(art, "\n")
+	for i, line := range lines {
+		lines[i] = colorizeRelationsLine(line, labels, edgeLabels)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// colorizeRelationsLine colors one art line. mmaid often packs several
+// nodes or edge labels on one row, so every occurrence of a known label
+// gets tagged in place, leftmost first, and arrow glyphs get the edge
+// color. Everything between tags stays escaped and plain.
+func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]bool) string {
+	var sb strings.Builder
+	for len(line) > 0 {
+		best, bestColor, bestLen := "", "", 0
+		for label, color := range labels {
+			if l := graphLabelAt(line, label); l > bestLen {
+				best, bestColor, bestLen = label, color, l
+			}
+		}
+		for label := range edgeLabels {
+			if l := graphLabelAt(line, label); l > bestLen {
+				best, bestColor, bestLen = label, graphEdgeColor, l
+			}
+		}
+		if bestLen > 0 {
+			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-]")
+			line = line[bestLen:]
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(line)
+		if graphArrowGlyphs[r] {
+			sb.WriteString("[" + graphEdgeColor + "]" + string(r) + "[-]")
+			line = line[size:]
+			continue
+		}
+		sb.WriteString(tview.Escape(line[:size]))
+		line = line[size:]
+	}
+	return sb.String()
+}
+
+// graphLabelAt returns len(label) when line starts with label, else 0.
+// Longest-match-first is handled by the caller comparing lengths.
+func graphLabelAt(line, label string) int {
+	if strings.HasPrefix(line, label) {
+		return len(label)
+	}
+	return 0
+}
+
+// relationsNodeLabels collects the label text of every node in the
+// graph, keyed for the colorizer: label to color name. Kinds without a
+// color entry are omitted, so their labels stay plain. When two nodes
+// share a label text, the later edge order wins.
+func relationsNodeLabels(res providers.RelationsResult) map[string]string {
+	labels := map[string]string{}
+	for _, e := range res.Edges {
+		for _, ref := range []providers.ResourceRef{e.From, e.To} {
+			if color, ok := graphKindColors[ref.Kind]; ok {
+				labels[focusLabel(ref)] = color
+			}
+		}
+	}
+	return labels
 }
 
 // showRelationsGraph opens the relations page for the selected row.
@@ -291,6 +418,7 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 		art = "No relations found: " + focusLabel(focus) + "\n" + art
 	}
 	art = relationsFooterLines(res, art)
+	art = colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, graphColorsEnabled)
 	if a.relationsArt == nil {
 		a.buildRelationsPage()
 	}

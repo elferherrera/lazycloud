@@ -1179,7 +1179,7 @@ func (a *app) openConfigFile() {
 }
 
 func (a *app) reloadConfig() {
-	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig())
+	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig(), defaultGraphConfig())
 	if err != nil {
 		a.statusText("[red]Failed to reload config: [-]" + err.Error())
 		return
@@ -1191,6 +1191,7 @@ func (a *app) reloadConfig() {
 	infobarSortOrder = config.Infobar.SortOrder
 	a.setInfobarEnabled(config.Infobar.ShowShortcuts)
 	a.setInfoColumnBorders(config.Info.ColumnBorders)
+	graphColorsEnabled = config.Graph.Colors
 	a.applyThemeToWidgets()
 	a.applyThemeChrome()
 	a.statusText("[green]Config reloaded[-]")

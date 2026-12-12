@@ -23,6 +23,10 @@ type Info struct {
 	ColumnBorders bool `yaml:"column_borders"`
 }
 
+type Graph struct {
+	Colors bool `yaml:"colors"`
+}
+
 const (
 	// InfobarSortCurrent keeps the built-in order: panel shortcuts first,
 	// then globals in infobarGlobalOrder.
@@ -39,11 +43,12 @@ type Config struct {
 	// FollowTerminal hides the theme and color rows and paints the UI
 	// with tcell palette colors and terminal defaults, so the user's
 	// terminal palette governs every color.
-	FollowTerminal bool `yaml:"followTerminal,omitempty"`
+	FollowTerminal bool              `yaml:"followTerminal,omitempty"`
 	Shortcuts      map[string]string `yaml:"shortcuts"`
 	AutoUpdate     AutoUpdate        `yaml:"autoupdate"`
 	Infobar        Infobar           `yaml:"infobar"`
 	Info           Info              `yaml:"info"`
+	Graph          Graph             `yaml:"graph"`
 }
 
 // DefaultThemeName is the built-in pack users get on a fresh config.
@@ -127,7 +132,7 @@ func SaveConfig(config Config) error {
 // schemas in place: two-section packs collapse to the palette their mode
 // selected, theme.mode "system" becomes followTerminal, and the bundled
 // packs seed once per file.
-func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultAutoUpdate AutoUpdate, defaultInfobar Infobar, defaultInfo Info) (Config, error) {
+func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultAutoUpdate AutoUpdate, defaultInfobar Infobar, defaultInfo Info, defaultGraph Graph) (Config, error) {
 	path, err := ConfigFilePath()
 	if err != nil {
 		return Config{}, err
@@ -137,7 +142,7 @@ func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultA
 		if !os.IsNotExist(err) {
 			return Config{}, err
 		}
-		config, err := legacyConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		config, err := legacyConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			return Config{}, err
 		}
@@ -155,6 +160,7 @@ func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultA
 		AutoUpdate *AutoUpdate           `yaml:"autoupdate"`
 		Infobar    *Infobar              `yaml:"infobar"`
 		Info       *Info                 `yaml:"info"`
+		Graph      *Graph                `yaml:"graph"`
 		Theme      *legacySection        `yaml:"theme"`
 		ThemeLight *legacySection        `yaml:"themeLight"`
 		Follow     *bool                 `yaml:"followTerminal"`
@@ -177,6 +183,10 @@ func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultA
 	}
 	if sections.Info == nil {
 		config.Info = defaultInfo
+		rewrote = true
+	}
+	if sections.Graph == nil {
+		config.Graph = defaultGraph
 		rewrote = true
 	}
 	// Files without a themes map predate multi-theme support; their
@@ -264,11 +274,11 @@ func LoadConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultA
 	return config, nil
 }
 
-func legacyConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultAutoUpdate AutoUpdate, defaultInfobar Infobar, defaultInfo Info) (Config, error) {
+func legacyConfig(defaultTheme Theme, defaultShortcuts map[string]string, defaultAutoUpdate AutoUpdate, defaultInfobar Infobar, defaultInfo Info, defaultGraph Graph) (Config, error) {
 	config := Config{
 		ThemeName: DefaultThemeName,
 		Themes:    map[string]Theme{DefaultThemeName: defaultTheme},
-		Shortcuts: defaultShortcuts, AutoUpdate: defaultAutoUpdate, Infobar: defaultInfobar, Info: defaultInfo,
+		Shortcuts: defaultShortcuts, AutoUpdate: defaultAutoUpdate, Infobar: defaultInfobar, Info: defaultInfo, Graph: defaultGraph,
 	}
 	themePath, err := themePath()
 	if err != nil {

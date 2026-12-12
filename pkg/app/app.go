@@ -364,6 +364,10 @@ func defaultInfoConfig() providers.Info {
 	return providers.Info{ColumnBorders: true}
 }
 
+func defaultGraphConfig() providers.Graph {
+	return providers.Graph{Colors: true}
+}
+
 func applyAutoUpdateConfig(autoUpdate providers.AutoUpdate) {
 	threshold := autoUpdate.ThresholdInMinutes
 	if threshold <= 0 {
