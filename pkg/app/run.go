@@ -188,8 +188,8 @@ func (a *app) runUI() error {
 		// The graph is rendered for a concrete width, so a resize while it
 		// is open must re-render the art and the footer for the new size.
 		// The hook runs inside Application.draw, which already holds the UI
-		// lock, so the rerender path must not call back into tview for
-		// page or focus changes; it only refreshes widget content.
+		// lock. The re-render path therefore only refreshes widget content
+		// and leaves page stack and focus alone.
 		if front, _ := a.pages.GetFrontPage(); front == "relations" && w != a.graphRenderedWidth {
 			a.rerenderRelationsGraph()
 		}
