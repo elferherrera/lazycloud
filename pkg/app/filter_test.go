@@ -32,6 +32,7 @@ func newFilterTestApp(t *testing.T) *app {
 		shortcutsSummary: newShortcutsSummaryPanel(),
 	}
 	_, a.helpRow = newHelpOverlay(a.helpText)
+	a.helpColumn = tview.NewFlex().AddItem(a.helpRow, 0, 1, true)
 	a.info.SetBorder(true)
 	a.cmd.SetDoneFunc(a.done)
 	a.cmd.SetChangedFunc(a.changed)

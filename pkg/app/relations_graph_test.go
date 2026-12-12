@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
 	"github.com/elferherrera/lazycloud/pkg/providers"
@@ -338,12 +339,13 @@ func TestColorizeRelationsArtTags(t *testing.T) {
 		{From: focus, To: providers.ResourceRef{Kind: providers.KindDisk, Project: "p1", Zone: "europe-west2-b", Name: "web-1-boot"}, Label: "boot disk"},
 	}}
 	art := renderMermaidArt(relationsMermaid(focus, res), 120)
-	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, true)
+	selected := res.Edges[0]
+	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, selected, focus, true)
 	for _, want := range []string{
-		"[green]vm web-1[-]",
-		"[mediumspringgreen]subnet main[-]",
+		"[:green:reverse]vm web-1[-]",
+		"[gold]subnet main[-]",
 		"[dodgerblue]disk web-1-boot[-]",
-		"[lightslategray]nic0[-]",
+		"[:lightslategray:reverse]nic0[-]",
 		"[lightslategray]boot disk[-]",
 		"[lightslategray]▼[-]",
 	} {
@@ -355,7 +357,7 @@ func TestColorizeRelationsArtTags(t *testing.T) {
 	if strings.Contains(colored, "┌[") || strings.Contains(colored, "]┐") {
 		t.Errorf("box borders carry color tags:\n%s", colored)
 	}
-	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, false)
+	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, selected, focus, false)
 	if strings.ContainsAny(plain, "[]") || plain != art {
 		t.Error("colors off still injected tags or changed the art")
 	}
@@ -367,7 +369,7 @@ func TestColorizeRelationsArtEscapesLabels(t *testing.T) {
 	labels := map[string]string{"vm [odd] name": "green"}
 	line := "│   vm [odd] name   │"
 	want := "│   [green]vm [odd[] name[-]   │"
-	if got := colorizeRelationsLine(line, labels, nil); got != want {
+	if got := colorizeRelationsLine(line, labels, nil, nil, providers.Relation{}); got != want {
 		t.Errorf("label with brackets not escaped: %q", got)
 	}
 }
@@ -390,5 +392,151 @@ func TestApplySettingsPersistsGraphColors(t *testing.T) {
 	}
 	if config.Graph.Colors {
 		t.Error("graph colors toggle not persisted as disabled")
+	}
+}
+
+func TestInputCaptureLeavesRelationsPageKeysAlone(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	before := a.graphFocus
+	space := tcell.NewEventKey(tcell.KeyRune, ' ', tcell.ModNone)
+	if got := a.inputCapture(space); got == nil {
+		t.Fatal("space was swallowed by the global capture with relations front")
+	}
+	if a.graphFocus != before {
+		t.Error("space changed the focus node without reaching the page")
+	}
+	if appState.ViewKind == viewProjects {
+		t.Error("space switched the underlying view to projects")
+	}
+}
+
+func TestRelationsGraphOpensOnIPView(t *testing.T) {
+	origProject := appState.ProjectID
+	defer func() { appState.ProjectID = origProject }()
+	a := newRelationsTestApp(t)
+	if err := a.cache.SaveIPAddresses("p1", []providers.IPAddress{
+		{ProjectID: "p1", Name: "shop-lb-ip", Address: "10.0.1.5", Region: "europe-west2"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	appState.ViewKind = viewIPs
+	appState.ProjectID = "p1"
+	a.info.InsertRow(1)
+	a.info.SetCell(1, 0, tview.NewTableCell("shop-lb-ip"))
+	a.info.SetCell(1, 1, tview.NewTableCell("10.0.1.5"))
+	a.info.Select(1, 0)
+	ref, ok := relationsRefFromRow(a)
+	if !ok {
+		t.Fatal("relationsRefFromRow() did not resolve the IP row")
+	}
+	if ref.Kind != providers.KindIP || ref.Name != "shop-lb-ip" {
+		t.Fatalf("ref = %+v, want the ip ref", ref)
+	}
+	a.showRelationsGraph("")
+	if name, _ := a.pages.GetFrontPage(); name != "relations" {
+		t.Fatalf("front page = %q, want relations", name)
+	}
+}
+
+func TestColorizeSelectedEdgeHighlights(t *testing.T) {
+	// The arrow glyph sits rows away from its edge label, so the reverse
+	// highlight must span the whole selected label column, not just the
+	// label row. The footer arrow cannot be attributed per-edge in mmaid
+	// output, so the selected edge's label and its column arrows carry
+	// the marker; the unselected test below proves arrows stay plain
+	// when no edge is selected.
+	focus := providers.ResourceRef{Kind: providers.KindVM, Project: "p1", Name: "web-1"}
+	res := providers.RelationsResult{Edges: []providers.Relation{
+		{From: focus, To: providers.ResourceRef{Kind: providers.KindSubnet, Project: "p1", Name: "main"}, Label: "nic0"},
+	}}
+	art := renderMermaidArt(relationsMermaid(focus, res), 120)
+	colored := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, res.Edges[0], focus, true)
+	if !strings.Contains(colored, "[:lightslategray:reverse]nic0[-]") {
+		t.Errorf("selected edge label not highlighted:\n%s", colored)
+	}
+	if !strings.Contains(colored, "[:green:reverse]vm web-1[-]") {
+		t.Errorf("focus node not highlighted:\n%s", colored)
+	}
+	plain := colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, providers.Relation{}, providers.ResourceRef{}, true)
+	if !strings.Contains(plain, "[lightslategray]nic0[-]") || strings.Contains(plain, ":reverse]") {
+		t.Errorf("no selection should leave the art without reverse tags:\n%s", plain)
+	}
+}
+
+func TestRelationsGraphBackspaceWalksHistory(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	start := a.graphFocus
+	a.jumpGraphEdge()
+	mid := a.graphFocus
+	if mid == start {
+		t.Fatal("first jump did not move")
+	}
+	a.jumpGraphEdge()
+	if a.graphFocus == mid {
+		t.Fatal("second jump did not move")
+	}
+	a.backGraphFocus()
+	if a.graphFocus != mid {
+		t.Errorf("after one backspace focus = %v, want %v", a.graphFocus, mid)
+	}
+	a.backGraphFocus()
+	if a.graphFocus != start {
+		t.Errorf("after two backspaces focus = %v, want the start %v", a.graphFocus, start)
+	}
+	a.backGraphFocus()
+	if a.graphFocus != start {
+		t.Error("backspace on empty history moved the focus")
+	}
+}
+
+func TestRelationsFooterHintsAndScrollNotice(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	footer := a.relationsFooter.GetText(true)
+	for _, want := range []string{"tab/shift-tab edges", "space jump", "enter open target", "backspace back", "f full graph", "esc close"} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("footer hints missing %q:\n%s", want, footer)
+		}
+	}
+	// tview hands undrawn boxes a default 15x10 rect, so the hint can
+	// already be present; the explicit narrow rect below pins the check.
+	a.relationsArt.SetRect(0, 0, 10, 5)
+	a.renderRelationsFooter()
+	if !strings.Contains(a.relationsFooter.GetText(true), "arrows scroll") {
+		t.Errorf("scroll hint missing for wide art:\n%s", a.relationsFooter.GetText(true))
+	}
+}
+
+func TestToggleHelpAboveRelationsPage(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	a.toggleHelp()
+	if name, _ := a.pages.GetFrontPage(); name != "help" {
+		t.Fatalf("front page = %q, want help above relations", name)
+	}
+	a.toggleHelp()
+	if name, _ := a.pages.GetFrontPage(); name != "relations" {
+		t.Fatalf("front page after closing help = %q, want relations", name)
+	}
+}
+
+func TestRelationsHelpListsGraphKeys(t *testing.T) {
+	text := helpText()
+	for _, want := range []string{"Relations graph", "tab", "space", "enter", "backspace"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("help text missing %q", want)
+		}
+	}
+}
+
+func TestRelationsGraphEnterViewlessKindShowsStatus(t *testing.T) {
+	a := openRelationsTestGraph(t)
+	a.graphEdges = []providers.Relation{{
+		From:  a.graphFocus,
+		To:    providers.ResourceRef{Kind: providers.KindPeering, Project: "p1", Name: "peer"},
+		Label: "peer",
+	}}
+	a.graphEdgeIdx = 0
+	a.openGraphEdgeTarget()
+	if got := a.status.GetText(true); !strings.Contains(got, "no view for this kind") {
+		t.Errorf("status = %q, want the viewless-kind notice", got)
 	}
 }

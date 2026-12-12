@@ -50,6 +50,8 @@ func refFromResource(res any) (providers.ResourceRef, bool) {
 		return providers.ResourceRef{Kind: providers.KindSA, Project: r.ProjectID, Name: r.Email}, true
 	case *providers.FirewallRule:
 		return providers.ResourceRef{Kind: providers.KindFirewall, Project: r.ProjectID, Name: r.Name}, true
+	case providers.IPAddress:
+		return providers.ResourceRef{Kind: providers.KindIP, Project: r.ProjectID, Region: r.Region, Name: r.Name}, true
 	case *providers.IPAddress:
 		return providers.ResourceRef{Kind: providers.KindIP, Project: r.ProjectID, Region: r.Region, Name: r.Name}, true
 	case *providers.LoadBalancer:
@@ -95,9 +97,10 @@ func relationsGraphRowSelected(a *app) bool {
 }
 
 // relationsGraphKeys is the input capture of the relations page's
-// focused art view. The global capture runs first and swallows Esc
-// (escapePressed closes the page), so only Tab, Backtab, Space and
-// Enter need handling here; every other key falls through untouched.
+// focused art view. The global capture runs first and hands this page
+// every key except Esc (escapePressed closes the page), so Tab, Backtab,
+// Space, Enter, Backspace and arrows are handled or passed to the art
+// view for native scrolling.
 func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
 	switch event.Key() {
 	case tcell.KeyTab:
@@ -114,6 +117,9 @@ func (a *app) relationsGraphKeys(event *tcell.EventKey) *tcell.EventKey {
 	case tcell.KeyEnter:
 		a.openGraphEdgeTarget()
 		return nil
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		a.backGraphFocus()
+		return nil
 	}
 	return event
 }
@@ -128,20 +134,36 @@ func (a *app) cycleGraphEdge(dir int) {
 	a.renderRelationsFooter()
 }
 
+// backGraphFocus pops the jump history and re-centers the graph on the
+// previous node. An empty history leaves the graph where it is.
+func (a *app) backGraphFocus() {
+	if len(a.graphHistory) == 0 {
+		return
+	}
+	prev := a.graphHistory[len(a.graphHistory)-1]
+	a.graphHistory = a.graphHistory[:len(a.graphHistory)-1]
+	a.showRelationsGraphFor(prev, a.graphMode)
+}
+
 // jumpGraphEdge moves the graph focus to the other end of the selected
-// edge and re-renders the page centered on it. The resolver read is
-// cache-only and synchronous, same call pattern as opening the page.
+// edge and re-renders the page centered on it, recording the node it
+// left so Backspace can return. The resolver read is cache-only and
+// synchronous, same call pattern as opening the page.
 func (a *app) jumpGraphEdge() {
 	if len(a.graphEdges) == 0 {
 		return
 	}
 	target := graphEdgeOther(a.graphEdges[a.graphEdgeIdx], a.graphFocus)
+	if target == a.graphFocus {
+		return
+	}
+	a.graphHistory = append(a.graphHistory, a.graphFocus)
 	a.showRelationsGraphFor(target, a.graphMode)
 }
 
 // openGraphEdgeTarget opens the selected edge's target node in the view
-// that lists it and selects its row. Kinds without a view are a no-op,
-// so Enter never throws the user out of the graph.
+// that lists it and selects its row. Kinds without a view get a status
+// flash instead of a silent no-op.
 func (a *app) openGraphEdgeTarget() {
 	if len(a.graphEdges) == 0 {
 		return
@@ -149,6 +171,7 @@ func (a *app) openGraphEdgeTarget() {
 	target := graphEdgeOther(a.graphEdges[a.graphEdgeIdx], a.graphFocus)
 	kind, ok := graphViewKinds[target.Kind]
 	if !ok {
+		a.statusInfo("no view for this kind")
 		return
 	}
 	viewKind := kind()
@@ -214,7 +237,8 @@ func graphEdgeOther(e providers.Relation, from providers.ResourceRef) providers.
 }
 
 // renderRelationsFooter paints the footer lines: the focus node, the
-// selected edge, and the key hints.
+// selected edge, and the key hints. When the art is wider than the box,
+// a scroll hint line says so before the key hints.
 func (a *app) renderRelationsFooter() {
 	if a.relationsFooter == nil {
 		return
@@ -231,8 +255,30 @@ func (a *app) renderRelationsFooter() {
 		target := graphEdgeOther(edge, a.graphFocus)
 		text += fmt.Sprintf("%d/%d: %s -> %s\n", a.graphEdgeIdx+1, len(a.graphEdges), label, focusLabel(target))
 	}
-	text += "tab edges, space jump, enter open, esc close"
+	if a.graphArtTooWide() {
+		text += "graph wider than screen, arrows scroll\n"
+	}
+	text += "tab/shift-tab edges, space jump, enter open target, backspace back, f full graph, esc close"
 	a.relationsFooter.SetText(text)
+}
+
+// graphArtTooWide reports whether the rendered art's widest line exceeds
+// the page box width, so off-screen content gets announced instead of
+// silently clipped.
+func (a *app) graphArtTooWide() bool {
+	if a.relationsArt == nil {
+		return false
+	}
+	_, _, w, _ := a.relationsArt.GetRect()
+	if w <= 0 {
+		return false
+	}
+	for _, line := range strings.Split(a.relationsArt.GetText(true), "\n") {
+		if utf8.RuneCountInString(line) > w {
+			return true
+		}
+	}
+	return false
 }
 
 // graphColorsEnabled is the settings toggle behind Graph.Colors; on by
@@ -260,7 +306,7 @@ func graphFocusEdges(focus providers.ResourceRef, res providers.RelationsResult)
 var graphKindColors = map[string]string{
 	providers.KindVM:          "green",
 	providers.KindDisk:        "dodgerblue",
-	providers.KindSubnet:      "mediumspringgreen",
+	providers.KindSubnet:      "gold",
 	providers.KindIP:          "cyan",
 	providers.KindSA:          "magenta",
 	providers.KindBucket:      "yellow",
@@ -299,19 +345,35 @@ var graphArrowGlyphs = map[rune]bool{
 // Every line and glyph is escaped first, so labels carrying brackets
 // or [x] chunks never turn into accidental tags. labels maps the exact
 // node label text (as generated in the mermaid source) to its kind.
-func colorizeRelationsArt(art string, labels map[string]string, edges []providers.Relation, colorsOn bool) string {
+// selected and focusNode, when non-empty, highlight the selected edge
+// label and the focus node label with reverse video.
+func colorizeRelationsArt(art string, labels map[string]string, edges []providers.Relation, selected providers.Relation, focusNode providers.ResourceRef, colorsOn bool) string {
 	if !colorsOn {
 		return art
 	}
-	edgeLabels := map[string]bool{}
+	edgeLabels := map[string]string{}
 	for _, e := range edges {
 		if e.Label != "" {
-			edgeLabels[e.Label] = true
+			edgeLabels[e.Label] = graphEdgeColor
 		}
+	}
+	if selected.Label != "" {
+		edgeLabels[selected.Label] = ":" + graphEdgeColor + ":reverse"
+	}
+	hiliteLabels := map[string]string{}
+	if focusNode.Name != "" {
+		if color, ok := graphKindColors[focusNode.Kind]; ok {
+			hiliteLabels[focusLabel(focusNode)] = ":" + color + ":reverse"
+		} else {
+			hiliteLabels[focusLabel(focusNode)] = "black:white:reverse"
+		}
+		// The plain kind color would tie with the reverse-video tag on
+		// map iteration order, so the plain entry steps aside.
+		delete(labels, focusLabel(focusNode))
 	}
 	lines := strings.Split(art, "\n")
 	for i, line := range lines {
-		lines[i] = colorizeRelationsLine(line, labels, edgeLabels)
+		lines[i] = colorizeRelationsLine(line, labels, edgeLabels, hiliteLabels, selected)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -319,9 +381,15 @@ func colorizeRelationsArt(art string, labels map[string]string, edges []provider
 // colorizeRelationsLine colors one art line. mmaid often packs several
 // nodes or edge labels on one row, so every occurrence of a known label
 // gets tagged in place, leftmost first, and arrow glyphs get the edge
-// color. Everything between tags stays escaped and plain.
-func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]bool) string {
+// color. Everything between tags stays escaped and plain. Arrows on a
+// row that carries the selected edge label highlight in reverse video,
+// so the selected edge is visible in the picture, not just the footer.
+func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map[string]string, hiliteLabels map[string]string, selected providers.Relation) string {
 	var sb strings.Builder
+	// mmaid drops the label and the arrow glyph on neighboring rows with
+	// no mapping between them, so the whole line carrying the selected
+	// edge label counts as the selected edge's row.
+	arrowSelected := selected.Label != "" && strings.Contains(line, selected.Label)
 	for len(line) > 0 {
 		best, bestColor, bestLen := "", "", 0
 		for label, color := range labels {
@@ -329,19 +397,31 @@ func colorizeRelationsLine(line string, labels map[string]string, edgeLabels map
 				best, bestColor, bestLen = label, color, l
 			}
 		}
-		for label := range edgeLabels {
+		for label, color := range edgeLabels {
 			if l := graphLabelAt(line, label); l > bestLen {
-				best, bestColor, bestLen = label, graphEdgeColor, l
+				best, bestColor, bestLen = label, color, l
+			}
+		}
+		for label, color := range hiliteLabels {
+			if l := graphLabelAt(line, label); l > bestLen {
+				best, bestColor, bestLen = label, color, l
 			}
 		}
 		if bestLen > 0 {
+			if _, isEdge := edgeLabels[best]; isEdge {
+				arrowSelected = strings.HasSuffix(bestColor, ":reverse")
+			}
 			sb.WriteString("[" + bestColor + "]" + tview.Escape(best) + "[-]")
 			line = line[bestLen:]
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(line)
 		if graphArrowGlyphs[r] {
-			sb.WriteString("[" + graphEdgeColor + "]" + string(r) + "[-]")
+			color := graphEdgeColor
+			if arrowSelected {
+				color = ":" + graphEdgeColor + ":reverse"
+			}
+			sb.WriteString("[" + color + "]" + string(r) + "[-]")
 			line = line[size:]
 			continue
 		}
@@ -383,6 +463,7 @@ func relationsNodeLabels(res providers.RelationsResult) map[string]string {
 func (a *app) showRelationsGraph(mode string) {
 	focus, ok := relationsRefFromRow(a)
 	if !ok {
+		a.statusInfo("no graph for this row")
 		return
 	}
 	a.showRelationsGraphFor(focus, mode)
@@ -418,7 +499,7 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 		art = "No relations found: " + focusLabel(focus) + "\n" + art
 	}
 	art = relationsFooterLines(res, art)
-	art = colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, graphColorsEnabled)
+	art = colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, a.selectedGraphEdge(), focus, graphColorsEnabled)
 	if a.relationsArt == nil {
 		a.buildRelationsPage()
 	}
@@ -430,10 +511,18 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	a.tapp.SetFocus(a.relationsArt)
 }
 
-// buildRelationsPage wires the full-screen page widgets once.
+// selectedGraphEdge returns the currently selected adjacent edge, or the
+// zero Relation when the focus has no edges.
+func (a *app) selectedGraphEdge() providers.Relation {
+	if len(a.graphEdges) == 0 {
+		return providers.Relation{}
+	}
+	return a.graphEdges[a.graphEdgeIdx]
+}
+
+// buildRelationsPage wires the full-screen page widgets once. The box
+// title already carries the kind, name and mode, so no extra header row.
 func (a *app) buildRelationsPage() {
-	title := tview.NewTextView().SetDynamicColors(true).SetTextAlign(tview.AlignCenter)
-	title.SetText("Relations graph")
 	a.relationsArt = tview.NewTextView().SetDynamicColors(true).SetWrap(false).SetScrollable(true)
 	a.relationsArt.SetBorder(true)
 	a.relationsArt.SetTitleColor(theme.titleColor())
@@ -441,7 +530,6 @@ func (a *app) buildRelationsPage() {
 	a.relationsFooter = tview.NewTextView().SetDynamicColors(true)
 	a.relationsFooter.SetTextAlign(tview.AlignCenter)
 	page := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(title, 1, 0, false).
 		AddItem(a.relationsArt, 0, 1, true).
 		AddItem(a.relationsFooter, 3, 0, false)
 	a.relationsPageView = page

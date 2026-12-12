@@ -116,15 +116,15 @@ func TestHelpOverlayRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer screen.Fini()
-	screen.SetSize(120, 50)
+	screen.SetSize(120, 64)
 	a := &app{screen: screen, helpText: newHelpTextView()}
 	a.helpText.SetText(helpText())
 	var overlay *tview.Flex
 	overlay, a.helpRow = newHelpOverlay(a.helpText)
 	a.helpColumn = overlay
 	a.resizeHelpOverlay()
-	overlay.SetRect(0, 0, 120, 50)
-	rendered := drawScreen(t, 120, 50, overlay.Draw)
+	overlay.SetRect(0, 0, 120, 64)
+	rendered := drawScreen(t, 120, 64, overlay.Draw)
 	assertNoNumericShortcutLines(t, rendered)
 	if !strings.Contains(rendered, "Help") {
 		t.Error("help overlay is missing its title")

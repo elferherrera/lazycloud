@@ -375,6 +375,12 @@ func (a *app) inputCapture(event *tcell.EventKey) *tcell.EventKey {
 	if page, _ := a.pages.GetFrontPage(); page == "pods" {
 		return event
 	}
+	// Same for the relations graph page: its capture handles tab, space
+	// and enter, and arrows must reach the art view for scrolling, so no
+	// global rune shortcut (space included) may fire under the page.
+	if page, _ := a.pages.GetFrontPage(); page == "relations" {
+		return event
+	}
 	if a.tapp.GetFocus() == a.cmd {
 		return event
 	}
@@ -1205,6 +1211,10 @@ func (a *app) toggleHelp() {
 	}
 	a.refreshShortcuts()
 	a.resizeHelpOverlay()
+	// Re-adding puts help above any full-screen page opened after boot
+	// (relations graph): ShowPage alone would leave it underneath.
+	a.pages.RemovePage("help")
+	a.pages.AddPage("help", a.helpColumn, true, false)
 	a.pages.ShowPage("help")
 	a.tapp.SetFocus(a.helpText)
 }
