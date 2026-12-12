@@ -489,14 +489,17 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 		a.statusText("[red]Relations not available for this cloud[-]")
 		return
 	}
+	prevFocus := a.graphFocus
 	res, err := provider.Relations(a.cache, providers.RelationsRequest{Focus: focus, Depth: depth})
 	if err != nil {
 		a.statusText("[red]Failed to load relations: [-]" + err.Error())
 		return
 	}
 	a.graphFocus = focus
+	if focus != prevFocus {
+		a.graphEdgeIdx = 0
+	}
 	a.graphEdges = graphFocusEdges(focus, res)
-	a.graphEdgeIdx = 0
 	a.graphMode = mode
 	art := renderMermaidArt(relationsMermaid(focus, res), a.overlayArtWidth())
 	if len(res.Edges) == 0 {

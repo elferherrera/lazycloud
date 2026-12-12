@@ -81,6 +81,9 @@ type app struct {
 	graphEdges   []providers.Relation
 	graphEdgeIdx int
 	graphMode    string
+	// graphRenderedWidth is the terminal width the current art was
+	// rendered for; a resize past it re-renders the page.
+	graphRenderedWidth int
 	// graphHistory records every Space jump so Backspace can walk back.
 	graphHistory    []providers.ResourceRef
 	relationsArt    *tview.TextView

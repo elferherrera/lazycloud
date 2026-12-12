@@ -181,8 +181,15 @@ func (a *app) runUI() error {
 		a.uiMu.Lock()
 		a.screen = screen
 		a.uiMu.Unlock()
-		if w, _ := screen.Size(); w != a.infobarRenderedWidth {
+		w, _ := screen.Size()
+		if w != a.infobarRenderedWidth {
 			a.refreshInfobar()
+		}
+		// The graph is rendered for a concrete width, so a resize while it
+		// is open must re-render the art and the footer for the new size.
+		if front, _ := a.pages.GetFrontPage(); front == "relations" && w != a.graphRenderedWidth {
+			a.graphRenderedWidth = w
+			a.showRelationsGraphFor(a.graphFocus, a.graphMode)
 		}
 		return false
 	})
