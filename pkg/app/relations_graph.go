@@ -479,10 +479,8 @@ func (a *app) showRelationsGraph(mode string) {
 // focus change and nothing is cached beyond the render itself.
 func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	depth := 1
-	title := "Relations"
 	if mode == "full" {
 		depth = fullGraphDepth
-		title = "Relations (full)"
 	}
 	provider, err := cloud.Get("")
 	if err != nil || provider.Relations == nil {
@@ -502,6 +500,9 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	a.graphEdges = graphFocusEdges(focus, res)
 	a.graphMode = mode
 	art := renderMermaidArt(relationsMermaid(focus, res), a.overlayArtWidth())
+	if a.screen != nil {
+		a.graphRenderedWidth, _ = a.screen.Size()
+	}
 	if len(res.Edges) == 0 {
 		art = "No relations found: " + focusLabel(focus) + "\n" + art
 	}
@@ -510,12 +511,54 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	if a.relationsArt == nil {
 		a.buildRelationsPage()
 	}
-	a.relationsArt.SetTitle(fmt.Sprintf(" %s: %s ", title, focusLabel(focus)))
+	a.relationsArt.SetTitle(fmt.Sprintf(" %s: %s ", graphTitle(mode), focusLabel(focus)))
 	a.relationsArt.SetText(art)
 	a.renderRelationsFooter()
 	a.pages.RemovePage("relations")
 	a.pages.AddPage("relations", a.relationsPage(), true, true)
 	a.tapp.SetFocus(a.relationsArt)
+}
+
+// rerenderRelationsGraph redraws the current focus for the current
+// terminal width without touching the page stack or focus, because the
+// resize hook calls it from inside Application.draw where those tview
+// calls would deadlock on the UI lock.
+func (a *app) rerenderRelationsGraph() {
+	w, _ := a.screen.Size()
+	a.graphRenderedWidth = w
+	depth := 1
+	if a.graphMode == "full" {
+		depth = fullGraphDepth
+	}
+	provider, err := cloud.Get("")
+	if err != nil || provider.Relations == nil {
+		return
+	}
+	res, err := provider.Relations(a.cache, providers.RelationsRequest{Focus: a.graphFocus, Depth: depth})
+	if err != nil {
+		return
+	}
+	a.graphEdges = graphFocusEdges(a.graphFocus, res)
+	if a.graphEdgeIdx >= len(a.graphEdges) {
+		a.graphEdgeIdx = 0
+	}
+	art := renderMermaidArt(relationsMermaid(a.graphFocus, res), a.overlayArtWidth())
+	if len(res.Edges) == 0 {
+		art = "No relations found: " + focusLabel(a.graphFocus) + "\n" + art
+	}
+	art = relationsFooterLines(res, art)
+	art = colorizeRelationsArt(art, relationsNodeLabels(res), res.Edges, a.selectedGraphEdge(), a.graphFocus, graphColorsEnabled)
+	a.relationsArt.SetTitle(fmt.Sprintf(" %s: %s ", graphTitle(a.graphMode), focusLabel(a.graphFocus)))
+	a.relationsArt.SetText(art)
+	a.renderRelationsFooter()
+}
+
+// graphTitle is the page box title for a graph mode.
+func graphTitle(mode string) string {
+	if mode == "full" {
+		return "Relations (full)"
+	}
+	return "Relations"
 }
 
 // selectedGraphEdge returns the currently selected adjacent edge, or the
