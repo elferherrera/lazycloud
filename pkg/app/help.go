@@ -13,7 +13,22 @@ import (
 // restore/delete) come first so the top of the overlay answers "what can I
 // do here", then the always-on keys, then the view commands, then the
 // argument-taking commands.
-var helpSections = []string{"This view", "General", "Views", "Commands"}
+var helpSections = []string{"This view", "Relations graph", "General", "Views", "Commands"}
+
+// graphHelpEntries documents the relations graph page keys. They live in
+// the page's own input capture, not the global shortcuts slice, so the
+// help overlay lists them here instead.
+var graphHelpEntries = []struct {
+	key  string
+	desc string
+}{
+	{"tab/shift-tab", "cycle edges of the current node"},
+	{"space", "jump to the selected edge's other node"},
+	{"enter", "open the selected edge's target in its view"},
+	{"backspace", "go back to the previous node"},
+	{"f", "re-render as full graph"},
+	{"esc", "close the graph"},
+}
 
 // sectionFor sorts a visible shortcut into a help section by what it does,
 // not by which key it binds: panel-specific entries depend on appState,
@@ -64,6 +79,7 @@ var helpCommands = []struct {
 	{"sort", "asc|desc <column>", "sort rows by a column"},
 	{"write", "<file.csv|json|yaml>", "write the records to a file"},
 	{"search", "", "open the search panel"},
+	{"graph", "", "show the relations graph for the selected row"},
 }
 
 // helpText renders the help overlay content as colored lines grouped by
@@ -74,6 +90,17 @@ func helpText() string {
 	grouped := sectionedShortcuts()
 	first := true
 	for _, section := range helpSections {
+		if section == "Relations graph" {
+			if !first {
+				sb.WriteString("\n")
+			}
+			first = false
+			sb.WriteString("[" + theme.shortcutLabels + "]" + section + "[-]\n")
+			for _, e := range graphHelpEntries {
+				sb.WriteString("[" + theme.shortcutLabels + "]" + helpKeyColumn(e.key) + "[-][" + theme.shortcutText + "]" + e.desc + "[-]\n")
+			}
+			continue
+		}
 		if section == "Commands" {
 			if !first {
 				sb.WriteString("\n")

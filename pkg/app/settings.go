@@ -7,7 +7,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 // settingsRow describes one togglable settings entry rendered by the panel.
@@ -30,6 +30,8 @@ func (a *app) settingsRows() []settingsRow {
 			set: func(on bool) { a.staleAutoRefresh = on }},
 		{label: "Column borders", get: func() bool { return infoColumnBorders },
 			set: func(on bool) { a.setInfoColumnBorders(on) }},
+		{label: "Graph colors", get: func() bool { return graphColorsEnabled },
+			set: func(on bool) { graphColorsEnabled = on }},
 		{label: "Shortcut bar", get: func() bool { return infobarEnabled },
 			set: func(on bool) { a.setInfobarEnabled(on) }},
 		{label: themeRowLabel, get: func() bool { return !configuredFollowTerminal },
@@ -847,7 +849,7 @@ func (a *app) previewThemeColors() {
 // applySettings persists the toggled values and applies them live, then
 // resyncs the form with what was written.
 func (a *app) applySettings() {
-	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig())
+	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig(), defaultGraphConfig())
 	if err != nil {
 		a.statusText("[red]Failed to read config: [-]" + err.Error())
 		return
@@ -855,6 +857,7 @@ func (a *app) applySettings() {
 	config.FollowTerminal = configuredFollowTerminal
 	config.Infobar.ShowShortcuts = infobarEnabled
 	config.Info.ColumnBorders = infoColumnBorders
+	config.Graph.Colors = graphColorsEnabled
 	config.AutoUpdate.Enabled = a.staleAutoRefresh
 	// The freshly loaded file is the source of truth for packs the
 	// panel never touched: a pack hand-edited (or added) while the

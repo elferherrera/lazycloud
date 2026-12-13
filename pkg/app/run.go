@@ -10,7 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 func checkNestedExecution() error {
@@ -94,7 +94,7 @@ func bootApp() (*app, func(), error) {
 		logger.Close()
 	}
 
-	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig())
+	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig(), defaultGraphConfig())
 	if err != nil {
 		cleanup()
 		return nil, nil, fmt.Errorf("loading config: %w", err)
@@ -105,6 +105,7 @@ func bootApp() (*app, func(), error) {
 	infobarEnabled = config.Infobar.ShowShortcuts
 	infobarSortOrder = config.Infobar.SortOrder
 	infoColumnBorders = config.Info.ColumnBorders
+	graphColorsEnabled = config.Graph.Colors
 
 	lastProject, err := providers.LoadLastProject()
 	if err != nil {
@@ -180,8 +181,17 @@ func (a *app) runUI() error {
 		a.uiMu.Lock()
 		a.screen = screen
 		a.uiMu.Unlock()
-		if w, _ := screen.Size(); w != a.infobarRenderedWidth {
+		w, _ := screen.Size()
+		if w != a.infobarRenderedWidth {
 			a.refreshInfobar()
+		}
+		// The graph is rendered for a concrete width, so a resize while it
+		// is open must re-render the art and the footer for the new size.
+		// The hook runs inside Application.draw, which already holds the UI
+		// lock. The re-render path therefore only refreshes widget content
+		// and leaves page stack and focus alone.
+		if front, _ := a.pages.GetFrontPage(); front == "relations" && w != a.graphRenderedWidth {
+			a.rerenderRelationsGraph()
 		}
 		return false
 	})

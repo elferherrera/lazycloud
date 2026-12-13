@@ -14,7 +14,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 type app struct {
@@ -73,6 +73,24 @@ type app struct {
 	// the small-screen height clamp.
 	settingsPanel tview.Primitive
 	settingsOpen  atomic.Bool
+
+	// relations graph page state: the focus node the art is centered on,
+	// the edges touching it (resolver order, stable) and the selected
+	// edge the footer names. graphMode keeps the G vs f depth across jumps.
+	graphFocus   providers.ResourceRef
+	graphEdges   []providers.Relation
+	graphEdgeIdx int
+	graphMode    string
+	// graphRenderedWidth is the terminal width the current art was
+	// rendered for; a resize past it re-renders the page.
+	graphRenderedWidth int
+	// graphHistory records every Space jump so Backspace can walk back.
+	graphHistory    []providers.ResourceRef
+	relationsArt    *tview.TextView
+	relationsFooter *tview.TextView
+	// relationsPageView is the full-screen Flex built once and reused
+	// for every focus change, since the page is removed on Esc.
+	relationsPageView tview.Primitive
 }
 
 func newSummaryPanel() *tview.TextView {
@@ -349,6 +367,10 @@ func defaultInfobarConfig() providers.Infobar {
 
 func defaultInfoConfig() providers.Info {
 	return providers.Info{ColumnBorders: true}
+}
+
+func defaultGraphConfig() providers.Graph {
+	return providers.Graph{Colors: true}
 }
 
 func applyAutoUpdateConfig(autoUpdate providers.AutoUpdate) {

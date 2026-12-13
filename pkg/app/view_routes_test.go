@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 func newRouteHopTestApp(t *testing.T) *app {
@@ -231,7 +231,7 @@ func TestRouteHopTargetsLimitedToRouteProject(t *testing.T) {
 func TestRenderMermaidArtPinsWidthAndRestoresEnv(t *testing.T) {
 	t.Setenv("COLUMNS", "300")
 	src := "graph TD\n  route[\"peering-route-1\"] -->|dest 10.20.0.0/20| hop{\"ip: 10.154.12.5\"}\n  hop --> vm1[\"VM: api-server-1 (europe-west1-b)\"]\n  hop --> lb1(\"LB: web-fr (europe-west1)\")"
-	art := renderMermaidArt(src)
+	art := renderMermaidArt(src, 80)
 	if !strings.Contains(art, "peering-route-1") || !strings.Contains(art, "api-server-1") || !strings.Contains(art, "web-fr") {
 		t.Errorf("rendered art is missing node labels:\n%s", art)
 	}
@@ -251,7 +251,7 @@ func TestRenderMermaidArtPinsWidthAndRestoresEnv(t *testing.T) {
 
 func TestRenderMermaidArtKeepsStdoutAndStderr(t *testing.T) {
 	stdout, stderr := os.Stdout, os.Stderr
-	renderMermaidArt("graph TD\n  a[\"x\"] --> b[\"y\"]")
+	renderMermaidArt("graph TD\n  a[\"x\"] --> b[\"y\"]", 80)
 	if os.Stdout != stdout || os.Stderr != stderr {
 		t.Error("os.Stdout/os.Stderr were not restored after render")
 	}

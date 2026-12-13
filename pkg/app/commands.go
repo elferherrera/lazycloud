@@ -20,6 +20,16 @@ var commands = map[string]commandFunc{
 	"sort":   runSortCommand,
 	"write":  runWriteCommand,
 	"search": func(a *app, _ []string) { a.openSearch() },
+	"graph":  func(a *app, args []string) { a.showRelationsGraph(graphMode(args)) },
+}
+
+// graphMode reads the :graph argument: "full" widens the walk, every
+// other shape (or none) keeps the neighbors view.
+func graphMode(args []string) string {
+	if len(args) > 0 && args[0] == "full" {
+		return "full"
+	}
+	return ""
 }
 
 func (a *app) runCommand(fields []string) {

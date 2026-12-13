@@ -64,8 +64,9 @@ func TestConfigDefaultsOnFirstRun(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() on missing file error = %v", err)
 	}
@@ -107,8 +108,9 @@ func TestConfigMigratesLegacyFiles(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -141,8 +143,8 @@ func TestConfigRoundtrip(t *testing.T) {
 	testConfigDir(t)
 
 	custom := Config{
-		Themes:    map[string]Theme{DefaultThemeName: {Labels: "aqua", Text: "gray", Borders: "green", Title: "orange", ShortcutLabels: "red", ShortcutText: "silver", Focus: "red", StatusLabels: "teal", StatusText: "olive", SummaryLabels: "maroon", SummaryText: "navy", DetailLabels: "purple", DetailText: "pink", SettingsText: "gray", ActiveRowText: "lime", ActiveRowBackground: "teal"}},
-		ThemeName: DefaultThemeName,
+		Themes:     map[string]Theme{DefaultThemeName: {Labels: "aqua", Text: "gray", Borders: "green", Title: "orange", ShortcutLabels: "red", ShortcutText: "silver", Focus: "red", StatusLabels: "teal", StatusText: "olive", SummaryLabels: "maroon", SummaryText: "navy", DetailLabels: "purple", DetailText: "pink", SettingsText: "gray", ActiveRowText: "lime", ActiveRowBackground: "teal"}},
+		ThemeName:  DefaultThemeName,
 		Shortcuts:  map[string]string{"1": "clusters", "5": "ips"},
 		AutoUpdate: AutoUpdate{Enabled: false, ThresholdInMinutes: 30},
 		Infobar:    Infobar{ShowShortcuts: false},
@@ -150,7 +152,7 @@ func TestConfigRoundtrip(t *testing.T) {
 	if err := SaveConfig(custom); err != nil {
 		t.Fatalf("SaveConfig() error = %v", err)
 	}
-	got, err := LoadConfig(Theme{}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true})
+	got, err := LoadConfig(Theme{}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true}, Graph{Colors: true})
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -183,8 +185,9 @@ func TestConfigMergesMissingThemeKeys(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -223,8 +226,9 @@ func TestConfigPreservesExplicitAutoUpdate(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -244,7 +248,7 @@ func TestConfigThemeSectionKeepsValues(t *testing.T) {
 	if err := SaveConfig(custom); err != nil {
 		t.Fatalf("SaveConfig() error = %v", err)
 	}
-	got, err := LoadConfig(Theme{}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true})
+	got, err := LoadConfig(Theme{}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true}, Graph{Colors: true})
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -264,7 +268,7 @@ func TestConfigLegacyThemeSectionSeedsPack(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("theme:\n  labels: aqua\n"), 0o644); err != nil {
 		t.Fatalf("writing config file: %v", err)
 	}
-	got, err := LoadConfig(Theme{Background: "black", Labels: "yellow"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true})
+	got, err := LoadConfig(Theme{Background: "black", Labels: "yellow"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true}, Graph{Colors: true})
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -314,8 +318,9 @@ func TestConfigPreservesExplicitInfobar(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true, SortOrder: InfobarSortCurrent}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -344,8 +349,9 @@ func TestConfigPreservesExplicitInfobarSortOrder(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true, SortOrder: InfobarSortCurrent}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -374,8 +380,9 @@ func TestConfigPreservesExplicitInfo(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
-	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo)
+	got, err := LoadConfig(defaultTheme, defaultShortcuts, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -400,7 +407,7 @@ func TestConfigThemeLightSectionBecomesPack(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 		t.Fatalf("writing config file: %v", err)
 	}
-	got, err := LoadConfig(Theme{Background: "black"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true})
+	got, err := LoadConfig(Theme{Background: "black"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true}, Graph{Colors: true})
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -435,7 +442,7 @@ func TestConfigThemeModeSystemMigratesToFollow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 		t.Fatalf("writing config file: %v", err)
 	}
-	got, err := LoadConfig(Theme{Background: "black", Labels: "yellow"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true})
+	got, err := LoadConfig(Theme{Background: "black", Labels: "yellow"}, nil, AutoUpdate{}, Infobar{}, Info{ColumnBorders: true}, Graph{Colors: true})
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
@@ -460,6 +467,7 @@ func TestConfigThemesMapMigration(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
 	t.Run("legacy sections become the default pack", func(t *testing.T) {
 		dir := testConfigDir(t)
@@ -469,7 +477,7 @@ func TestConfigThemesMapMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("theme:\n  labels: aqua\n"), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
@@ -501,7 +509,7 @@ func TestConfigThemesMapMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
@@ -539,7 +547,7 @@ func TestConfigThemesMapMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
@@ -558,7 +566,7 @@ func TestConfigThemesMapMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
@@ -577,6 +585,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
 	t.Run("upgraded config gains bundles", func(t *testing.T) {
 		dir := testConfigDir(t)
@@ -586,7 +595,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("theme:\n  labels: aqua\n"), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
@@ -621,7 +630,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo); err != nil {
+		if _, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph); err != nil {
 			t.Fatal(err)
 		}
 		after, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
@@ -639,7 +648,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 			t.Fatalf("creating config dir: %v", err)
 		}
 		// Seed once, then hand-remove a bundle from the file.
-		if _, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo); err != nil {
+		if _, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
@@ -653,7 +662,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(pruned), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -674,7 +683,7 @@ func TestConfigSeedsBundledThemes(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o644); err != nil {
 			t.Fatalf("writing config file: %v", err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -690,6 +699,7 @@ func TestConfigRenamesPristineDefaultPack(t *testing.T) {
 	defaultAutoUpdate := AutoUpdate{Enabled: true, ThresholdInMinutes: 60}
 	defaultInfobar := Infobar{ShowShortcuts: true}
 	defaultInfo := Info{ColumnBorders: true}
+	defaultGraph := Graph{Colors: true}
 
 	t.Run("pristine default pack renames to lazycloud_dark", func(t *testing.T) {
 		dir := testConfigDir(t)
@@ -706,7 +716,7 @@ func TestConfigRenamesPristineDefaultPack(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -737,7 +747,7 @@ func TestConfigRenamesPristineDefaultPack(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo)
+		got, err := LoadConfig(defaultTheme, nil, defaultAutoUpdate, defaultInfobar, defaultInfo, defaultGraph)
 		if err != nil {
 			t.Fatal(err)
 		}

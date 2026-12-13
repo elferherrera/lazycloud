@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	mmaid "github.com/aaronsb/mmaid-go"
+	mmaid "github.com/alecuba16/mmaid-go"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 func routeRows(routes []providers.Route) [][]string {
@@ -216,7 +216,7 @@ func (a *app) lbBackendsMermaid(lbID string, rule providers.ForwardingRule) stri
 	return sb.String()
 }
 
-func renderMermaidArt(source string) string {
+func renderMermaidArt(source string, width int) string {
 	oldStdout := os.Stdout
 	oldStderr := os.Stderr
 	oldColumns, hadColumns := os.LookupEnv("COLUMNS")
@@ -226,7 +226,7 @@ func renderMermaidArt(source string) string {
 	}
 	os.Stdout = w
 	os.Stderr = w
-	os.Setenv("COLUMNS", "80")
+	os.Setenv("COLUMNS", itoaArtColumns(width))
 	art := mmaid.Render(source)
 	os.Stdout = oldStdout
 	os.Stderr = oldStderr
@@ -239,6 +239,15 @@ func renderMermaidArt(source string) string {
 		os.Unsetenv("COLUMNS")
 	}
 	return art
+}
+
+// itoaArtColumns keeps the COLUMNS pin free of strconv in the
+// stdout-swap path, mirroring the callers that hardcode 80.
+func itoaArtColumns(width int) string {
+	if width <= 0 {
+		return "80"
+	}
+	return strconv.Itoa(width)
 }
 
 func (a *app) showRouteHopChart() {
@@ -260,7 +269,7 @@ func (a *app) showRouteHopChart() {
 		a.statusText("[red]Failed to load route from cache[-]")
 		return
 	}
-	art := renderMermaidArt(routeHopMermaid(a, route))
+	art := renderMermaidArt(routeHopMermaid(a, route), 80)
 	overlay, text := a.newArtOverlay(fmt.Sprintf(" Route %s ", route.Name), art)
 	a.pages.RemovePage("route")
 	a.pages.AddPage("route", overlay, true, true)

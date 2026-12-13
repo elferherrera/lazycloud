@@ -12,7 +12,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 type shortcut struct {
@@ -263,6 +263,26 @@ func init() {
 		{key: 'v', desc: "show row details", run: (*app).showRowDetails},
 		{key: 'g', desc: "open in GCP console", run: (*app).openConsole},
 		{
+			key:     'G',
+			desc:    "relations graph",
+			visible: graphRefableView,
+			enabled: func(a *app) bool {
+				return graphRefableView() && relationsGraphRowSelected(a)
+			},
+			run: func(a *app) { a.showRelationsGraph("") },
+		},
+		{
+			// f doubles as the clusters-view audit-log key; elsewhere it is
+			// free, and the dispatcher takes the first enabled entry.
+			key:     'f',
+			desc:    "full graph",
+			visible: func() bool { return graphRefableView() && !inClustersView() },
+			enabled: func(a *app) bool {
+				return graphRefableView() && !inClustersView() && relationsGraphRowSelected(a)
+			},
+			run: func(a *app) { a.showRelationsGraph("full") },
+		},
+		{
 			key:     'l',
 			desc:    "open logs in GCP console",
 			visible: inLogsView,
@@ -353,6 +373,12 @@ func (a *app) inputCapture(event *tcell.EventKey) *tcell.EventKey {
 	// selection and Enter opens the logs, instead of firing the matching
 	// global shortcuts.
 	if page, _ := a.pages.GetFrontPage(); page == "pods" {
+		return event
+	}
+	// Same for the relations graph page: its capture handles tab, space
+	// and enter, and arrows must reach the art view for scrolling, so no
+	// global rune shortcut (space included) may fire under the page.
+	if page, _ := a.pages.GetFrontPage(); page == "relations" {
 		return event
 	}
 	if a.tapp.GetFocus() == a.cmd {
@@ -1159,7 +1185,7 @@ func (a *app) openConfigFile() {
 }
 
 func (a *app) reloadConfig() {
-	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig())
+	config, err := providers.LoadConfig(defaultThemeConfig(), defaultShortcutConfig(), defaultAutoUpdateConfig(), defaultInfobarConfig(), defaultInfoConfig(), defaultGraphConfig())
 	if err != nil {
 		a.statusText("[red]Failed to reload config: [-]" + err.Error())
 		return
@@ -1171,6 +1197,7 @@ func (a *app) reloadConfig() {
 	infobarSortOrder = config.Infobar.SortOrder
 	a.setInfobarEnabled(config.Infobar.ShowShortcuts)
 	a.setInfoColumnBorders(config.Info.ColumnBorders)
+	graphColorsEnabled = config.Graph.Colors
 	a.applyThemeToWidgets()
 	a.applyThemeChrome()
 	a.statusText("[green]Config reloaded[-]")
@@ -1184,6 +1211,10 @@ func (a *app) toggleHelp() {
 	}
 	a.refreshShortcuts()
 	a.resizeHelpOverlay()
+	// Re-adding puts help above any full-screen page opened after boot
+	// (relations graph): ShowPage alone would leave it underneath.
+	a.pages.RemovePage("help")
+	a.pages.AddPage("help", a.helpColumn, true, false)
 	a.pages.ShowPage("help")
 	a.tapp.SetFocus(a.helpText)
 }
@@ -1203,7 +1234,7 @@ func (a *app) escapePressed() {
 		a.closeSettings()
 		return
 	}
-	if name, _ := a.pages.GetFrontPage(); name == "vm" || name == "ip" || name == "lb" || name == "dns" || name == "cluster" || name == "row" || name == "route" || name == "pods" {
+	if name, _ := a.pages.GetFrontPage(); name == "vm" || name == "ip" || name == "lb" || name == "dns" || name == "cluster" || name == "row" || name == "route" || name == "pods" || name == "relations" {
 		a.pages.RemovePage(name)
 		a.tapp.SetFocus(a.info)
 		return

@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 // themeForkTestState snapshots the globals the theme pack flow touches, so
@@ -70,8 +70,8 @@ func TestFollowTerminalHidesThemeRows(t *testing.T) {
 			themeItem = item
 		}
 	}
-	if len(labels) != 3 {
-		t.Fatalf("checkbox rows = %v, want Auto update cache, Column borders and Shortcut bar", labels)
+	if len(labels) != 4 {
+		t.Fatalf("checkbox rows = %v, want Auto update cache, Column borders, Graph colors and Shortcut bar", labels)
 	}
 	if labels[0] != "Auto update cache" {
 		t.Errorf("first checkbox = %q, want Auto update cache", labels[0])
@@ -87,8 +87,8 @@ func TestFollowTerminalHidesThemeRows(t *testing.T) {
 			t.Fatal("color field survived follow-terminal mode")
 		}
 	}
-	if a.settingsForm.GetFormItemCount() != 4 {
-		t.Errorf("form items = %d, want 4 (four toggles, no colors)", a.settingsForm.GetFormItemCount())
+	if a.settingsForm.GetFormItemCount() != 5 {
+		t.Errorf("form items = %d, want 5 (four toggles, no colors)", a.settingsForm.GetFormItemCount())
 	}
 	if a.settingsForm.GetButtonCount() != 1 {
 		t.Errorf("form buttons = %d, want 1 (Open in editor)", a.settingsForm.GetButtonCount())

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/elferherrera/lazycloud/cmd/providers"
+	"github.com/elferherrera/lazycloud/pkg/providers"
 	"github.com/rivo/tview"
 )
 
@@ -15,7 +15,7 @@ var infobarEnabled = true
 // loads: "current" keeps the built-in order, "alphabetical" sorts by key.
 var infobarSortOrder = providers.InfobarSortCurrent
 
-var infobarGlobalOrder = []string{"u", "U", "y", "v", "g", "?", "q", ":", "/", "a", "space", "b", "F1"}
+var infobarGlobalOrder = []string{"u", "U", "y", "v", "G", "f", "g", "?", "q", ":", "/", "a", "space", "b", "F1"}
 
 func newInfobarPanel() *tview.TextView {
 	return tview.NewTextView().
