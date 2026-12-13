@@ -20,6 +20,7 @@ import (
 type app struct {
 	tapp                 *tview.Application
 	uiMu                 sync.Mutex
+	loadMu               sync.Mutex
 	bg                   sync.WaitGroup
 	cmd                  *tview.InputField
 	info                 *tview.Table

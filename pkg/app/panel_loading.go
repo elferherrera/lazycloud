@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -27,17 +26,15 @@ const panelLoadingTick = 500 * time.Millisecond
 //
 // The clock is painted from the table's draw function, not as a data
 // row, so repaints and resizes cannot dislodge it and it never takes a
-// real row's place. The counter half (frame, started) only moves on the
-// ticker goroutine while loading is on, so it needs no lock of its own:
-// reads happen on the UI thread after queueUpdateDraw serialized the
-// write. The message half is written from fetch goroutines through
-// queueUpdateDraw, which the ui mutex already serializes.
+// real row's place. Fetch goroutines, the ticker, the UI thread, and
+// the tview draw thread all reach this state, so every field lives
+// under the app's load mutex. Lock order is uiMu then loadMu: only
+// drawLoadingClock takes loadMu alone, so no path inverts.
 type panelLoading struct {
 	frame   int
 	started time.Time
 	msg     string
 	stop    chan struct{}
-	once    sync.Once
 }
 
 // startLoading turns the clock on. The panel repaints with the clock
@@ -46,6 +43,8 @@ func (a *app) startLoading(msg string) {
 	if a.info == nil {
 		return
 	}
+	a.loadMu.Lock()
+	defer a.loadMu.Unlock()
 	if a.loading == nil {
 		a.loading = &panelLoading{}
 	}
@@ -55,8 +54,8 @@ func (a *app) startLoading(msg string) {
 		// Already loading: the running ticker picks the new message up.
 		return
 	}
-	l.stop = make(chan struct{})
-	l.once = sync.Once{}
+	stop := make(chan struct{})
+	l.stop = stop
 	l.frame = 0
 	l.started = time.Now()
 	// Deliberately untracked: the goroutine exits through stop and only
@@ -68,11 +67,15 @@ func (a *app) startLoading(msg string) {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-l.stop:
+			case <-stop:
 				return
 			case <-ticker.C:
 				a.queueUpdateDraw(func() {
-					l.frame = (l.frame + 1) % len(clockFrames)
+					a.loadMu.Lock()
+					defer a.loadMu.Unlock()
+					if a.loading == l && l.stop == stop {
+						l.frame = (l.frame + 1) % len(clockFrames)
+					}
 				})
 			}
 		}
@@ -83,14 +86,16 @@ func (a *app) startLoading(msg string) {
 // belonged to, so the next repaint shows rows or a clean panel. Safe
 // when no load runs.
 func (a *app) stopLoading() {
-	if a.info == nil || a.loading == nil {
+	if a.info == nil {
 		return
 	}
-	l := a.loading
-	if l.stop != nil {
-		l.once.Do(func() { close(l.stop) })
-		l.stop = nil
+	a.loadMu.Lock()
+	defer a.loadMu.Unlock()
+	if a.loading == nil || a.loading.stop == nil {
+		return
 	}
+	close(a.loading.stop)
+	a.loading.stop = nil
 }
 
 // drawLoadingClock stamps the clock, the message, and the elapsed time
@@ -99,22 +104,29 @@ func (a *app) stopLoading() {
 // has no rows to show.
 func (a *app) drawLoadingClock(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
 	innerX, innerY, innerW, innerH := a.info.GetInnerRect()
+	a.loadMu.Lock()
 	l := a.loading
-	if l == nil || l.stop == nil || len(a.visibleRows) > 0 {
+	if l == nil || l.stop == nil {
+		a.loadMu.Unlock()
+		return innerX, innerY, innerW, innerH
+	}
+	msg := strings.TrimSpace(l.msg)
+	elapsed := time.Since(l.started).Truncate(time.Second)
+	frame := clockFrames[l.frame%len(clockFrames)]
+	a.loadMu.Unlock()
+	if len(a.visibleRows) > 0 {
 		return innerX, innerY, innerW, innerH
 	}
 	if innerW <= 0 || innerH <= 1 {
 		return innerX, innerY, innerW, innerH
 	}
 
-	msg := strings.TrimSpace(l.msg)
-	elapsed := time.Since(l.started).Truncate(time.Second)
 	// The clock sits on the panel's middle row, message and elapsed
 	// time under it, so nothing crowds the header row.
 	clockY := innerY + innerH/2
 	color := theme.statusTextColor()
 
-	printClockLine(screen, innerX, clockY, innerW, clockFrames[l.frame%len(clockFrames)], color)
+	printClockLine(screen, innerX, clockY, innerW, frame, color)
 	if innerH >= 4 && msg != "" {
 		printClockLine(screen, innerX, clockY+1, innerW, msg, color)
 	}
