@@ -29,7 +29,9 @@ func NewCacheAt(path string) (*Cache, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", path)
+	// Readers can poll while a background fetch commits; without a busy
+	// timeout SQLite returns SQLITE_BUSY immediately instead of waiting.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
