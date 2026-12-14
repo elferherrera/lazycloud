@@ -140,9 +140,10 @@ func TestConfigMigratesLegacyFiles(t *testing.T) {
 }
 
 func TestConfigRoundtrip(t *testing.T) {
-	testConfigDir(t)
+	dir := testConfigDir(t)
 
 	custom := Config{
+		Cloud:      "nebius",
 		Themes:     map[string]Theme{DefaultThemeName: {Labels: "aqua", Text: "gray", Borders: "green", Title: "orange", ShortcutLabels: "red", ShortcutText: "silver", Focus: "red", StatusLabels: "teal", StatusText: "olive", SummaryLabels: "maroon", SummaryText: "navy", DetailLabels: "purple", DetailText: "pink", SettingsText: "gray", ActiveRowText: "lime", ActiveRowBackground: "teal"}},
 		ThemeName:  DefaultThemeName,
 		Shortcuts:  map[string]string{"1": "clusters", "5": "ips"},
@@ -167,6 +168,16 @@ func TestConfigRoundtrip(t *testing.T) {
 	}
 	if got.Infobar != custom.Infobar {
 		t.Fatalf("LoadConfig() infobar = %+v, want saved %+v", got.Infobar, custom.Infobar)
+	}
+	if got.Cloud != custom.Cloud {
+		t.Fatalf("LoadConfig() cloud = %q, want saved %q", got.Cloud, custom.Cloud)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("reading saved config: %v", err)
+	}
+	if !strings.Contains(string(data), "cloud: nebius") {
+		t.Fatalf("saved config missing the cloud key:\n%s", data)
 	}
 }
 

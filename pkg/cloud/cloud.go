@@ -23,17 +23,25 @@ const (
 const EnvCloud = "LAZYCLOUD_CLOUD"
 
 // ErrUnknownCloud reports a cloud name outside the registry. Its
-// message carries the valid names, so flag and env errors read the
-// same and no caller needs its own valid-name list.
+// message carries the valid names and which source named the bad
+// value, so flag, env, and config errors each point at their own
+// input.
 type ErrUnknownCloud struct {
 	Name    string
 	Valid   []string
 	FromEnv bool
+	// FromConfig marks a value that came from the config file, so the
+	// error names config.yaml the same way the env case names
+	// LAZYCLOUD_CLOUD.
+	FromConfig bool
 }
 
 func (e *ErrUnknownCloud) Error() string {
 	if e.FromEnv {
 		return fmt.Sprintf("invalid %s %q, valid: %s", EnvCloud, e.Name, strings.Join(e.Valid, " "))
+	}
+	if e.FromConfig {
+		return fmt.Sprintf("unknown cloud %q in config.yaml, valid: %s", e.Name, strings.Join(e.Valid, " "))
 	}
 	return fmt.Sprintf("unknown cloud %q, valid: %s", e.Name, strings.Join(e.Valid, " "))
 }
@@ -77,6 +85,8 @@ type Provider struct {
 	// resource nouns ("projects"); absent means the standard columns,
 	// so a cloud only overrides what its data actually reshapes.
 	TableHeaders map[string][]string
+	// Console is the web console behind the g shortcut.
+	Console Console
 	// CacheFileSuffix distinguishes the cloud's cache db under
 	// ~/.config/lazycloud/. Empty means the original cache.db, so
 	// existing GCP users keep their data with no migration.
@@ -107,6 +117,7 @@ func init() {
 		Name:      GCP,
 		Fetchers:  gcpFetchers(),
 		Relations: gcpRelations(),
+		Console:   gcpConsole(),
 		NewCache:  providers.NewCache,
 	})
 }
@@ -151,4 +162,19 @@ func DefaultCacheDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, ".config", "lazycloud"), nil
+}
+
+// CacheFilePath derives the db path a provider's cache lives at from
+// the same registry suffix NewCache opens, so callers can name the
+// path without opening the db.
+func CacheFilePath(p Provider) (string, error) {
+	dir, err := DefaultCacheDir()
+	if err != nil {
+		return "", err
+	}
+	file := "cache.db"
+	if p.CacheFileSuffix != "" {
+		file = "cache-" + p.CacheFileSuffix + ".db"
+	}
+	return filepath.Join(dir, file), nil
 }

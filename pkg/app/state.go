@@ -1,6 +1,10 @@
 package app
 
-import "github.com/rivo/tview"
+import (
+	"github.com/rivo/tview"
+
+	"github.com/elferherrera/lazycloud/pkg/cloud"
+)
 
 type viewKind string
 
@@ -78,17 +82,27 @@ type State struct {
 	ZoneProject    string
 	Bucket         string
 	BucketProject  string
+	// Cloud is the active provider name, set once at boot and by
+	// :cloud switches. Empty means gcp, the value every older state
+	// has.
+	Cloud string
 }
 
 var appState State
 
 func renderSummary(summary *tview.TextView) {
+	cloudName := appState.Cloud
+	if cloudName == "" {
+		cloudName = cloud.GCP
+	}
+	cloudLine := theme.summaryLabelTag() + "Cloud: " + theme.summaryTextTag() + cloudName
 	if appState.AllProjects {
-		summary.SetText(theme.summaryLabelTag() + "Projects: " + theme.summaryTextTag() + "all")
+		summary.SetText(cloudLine + "\n" + theme.summaryLabelTag() + "Projects: " + theme.summaryTextTag() + "all")
 		return
 	}
 	summary.SetText(
-		theme.summaryLabelTag() + "Name: " + theme.summaryTextTag() + appState.Name +
+		cloudLine + "\n" +
+			theme.summaryLabelTag() + "Name: " + theme.summaryTextTag() + appState.Name +
 			"\n" + theme.summaryLabelTag() + "Project ID: " + theme.summaryTextTag() + appState.ProjectID +
 			"\n" + theme.summaryLabelTag() + "Project Number: " + theme.summaryTextTag() + appState.ProjectNumber)
 }

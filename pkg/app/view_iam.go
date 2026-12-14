@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -72,7 +73,7 @@ var iamView = viewDef{
 	},
 	samples: []any{providers.IAMBinding{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPIAMURL(appState.ProjectID)
+		return consoleLink(cloud.ConsoleIAM, cloud.ConsoleRef{ProjectID: appState.ProjectID})
 	},
 }
 
@@ -92,7 +93,7 @@ var iamAllView = viewDef{
 	},
 	samples: []any{providers.IAMBinding{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPIAMURL(a.info.GetCell(row, 5).Text)
+		return consoleLink(cloud.ConsoleIAM, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 5).Text})
 	},
 }
 

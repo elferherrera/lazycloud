@@ -22,9 +22,9 @@ func TestRunUIAgainstSimulationScreen(t *testing.T) {
 	appState.CmdMode = modeCmd
 	appState.ViewKind = viewProjects
 
-	a, cleanup, err := bootApp()
+	a, cleanup, err := bootApp(mustResolveGCP(t))
 	if err != nil {
-		t.Fatalf("bootApp() error = %v", err)
+		t.Fatalf("bootApp(mustResolveGCP(t)) error = %v", err)
 	}
 	defer cleanup()
 

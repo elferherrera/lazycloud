@@ -36,6 +36,9 @@ const (
 )
 
 type Config struct {
+	// Cloud is the configured provider name (gcp, nebius). Empty means
+	// gcp, so configs written before the key existed keep their meaning.
+	Cloud string `yaml:"cloud,omitempty"`
 	// Themes holds every named palette pack; ThemeName selects one.
 	// Each pack is a single palette.
 	Themes    map[string]Theme `yaml:"themes,omitempty"`
@@ -126,6 +129,50 @@ func SaveConfig(config Config) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o644)
+}
+
+// LoadConfiguredCloud reads just the cloud key, without the defaults
+// and migrations LoadConfig applies: callers that only need the active
+// cloud must not rewrite the file as a side effect. A missing file
+// means no configured cloud, not an error.
+func LoadConfiguredCloud() (string, error) {
+	path, err := ConfigFilePath()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	var config Config
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return "", err
+	}
+	return config.Cloud, nil
+}
+
+// SaveConfiguredCloud sets the cloud key and writes the config back,
+// carrying every other key as parsed: a cloud switch must not clobber
+// themes or shortcuts. A missing file starts a fresh config; the next
+// full load seeds the remaining defaults.
+func SaveConfiguredCloud(name string) error {
+	path, err := ConfigFilePath()
+	if err != nil {
+		return err
+	}
+	config := Config{}
+	if data, err := os.ReadFile(path); err == nil {
+		if err := yaml.Unmarshal(data, &config); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	config.Cloud = name
+	return SaveConfig(config)
 }
 
 // LoadConfig reads the config file, filling defaults and migrating older

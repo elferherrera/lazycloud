@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -83,7 +84,7 @@ var vmsView = viewDef{
 	},
 	samples: []any{providers.VM{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPVMURL(appState.ProjectID, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleVMs, cloud.ConsoleRef{ProjectID: appState.ProjectID, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -103,7 +104,7 @@ var vmsAllView = viewDef{
 	},
 	samples: []any{providers.VM{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPVMURL(a.info.GetCell(row, 6).Text, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleVMs, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 6).Text, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 

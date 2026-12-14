@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+func GCPProjectURL(projectID string) string {
+	return "https://console.cloud.google.com/home/dashboard?project=" + url.QueryEscape(projectID)
+}
+
 func GCPNetworkURL(projectID, name string) string {
 	return "https://console.cloud.google.com/networking/networks/details/" +
 		url.PathEscape(name) + "?project=" + url.QueryEscape(projectID)

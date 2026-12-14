@@ -123,7 +123,7 @@ var infobarShortDesc = map[string]string{
 	"update cache for all views":                    "update all",
 	"copy row to clipboard":                         "copy",
 	"show row details":                              "details",
-	"open in GCP console":                           "console",
+	"open in cloud console":                         "console",
 	"open logs in GCP console":                      "logs",
 	"SSH to VM via IAP":                             "ssh",
 	"show workloads for cluster":                    "workloads",
@@ -200,6 +200,7 @@ var infobarCommandDescs = map[string]string{
 	"peering":                 "show VPC peerings",
 	"psc":                     "show private service connect",
 	"private-service-connect": "show private service connect",
+	"cloud":                   "list clouds or switch the active cloud",
 }
 
 // infobarCommands caches the suggestion list built once at startup: building

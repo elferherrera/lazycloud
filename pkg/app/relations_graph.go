@@ -503,7 +503,7 @@ func (a *app) showRelationsGraphFor(focus providers.ResourceRef, mode string) {
 	if mode == "full" {
 		depth = fullGraphDepth
 	}
-	provider, err := cloud.Get("")
+	provider, err := cloud.Get(appState.Cloud)
 	if err != nil || provider.Relations == nil {
 		a.statusText("[red]Relations not available for this cloud[-]")
 		return
@@ -554,7 +554,7 @@ func (a *app) rerenderRelationsGraph() {
 	if a.graphMode == "full" {
 		depth = fullGraphDepth
 	}
-	provider, err := cloud.Get("")
+	provider, err := cloud.Get(appState.Cloud)
 	if err != nil || provider.Relations == nil {
 		return
 	}

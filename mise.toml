@@ -9,15 +9,15 @@ GOTOOLCHAIN = "local"
 [tasks.run]
 description = "Run locally"
 alias = "default"
-run = "go run ."
+run = "go run ./cmd/lazycloud"
 
 [tasks.build]
 description = "Build the binary"
-run = "go build ."
+run = "go build ./cmd/lazycloud"
 
 [tasks.install]
 description = "Install the binary to GOBIN (on PATH)"
-run = "go install ."
+run = "go install ./cmd/lazycloud"
 
 [tasks.test]
 description = "Run the tests"

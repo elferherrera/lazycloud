@@ -188,7 +188,7 @@ func TestSummaryColors(t *testing.T) {
 	appState = State{AllProjects: true}
 	tv := newSummaryPanel()
 	renderSummary(tv)
-	if got, want := tv.GetText(false), "[orange]Projects: [silver]all"; got != want {
+	if got, want := tv.GetText(false), "[orange]Cloud: [silver]gcp\n[orange]Projects: [silver]all"; got != want {
 		t.Errorf("renderSummary() = %q, want %q", got, want)
 	}
 }

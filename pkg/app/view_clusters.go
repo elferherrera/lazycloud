@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -78,7 +79,7 @@ var clustersView = viewDef{
 	},
 	samples: []any{providers.Cluster{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPClusterURL(appState.ProjectID, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleClusters, cloud.ConsoleRef{ProjectID: appState.ProjectID, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -98,7 +99,7 @@ var clustersAllView = viewDef{
 	},
 	samples: []any{providers.Cluster{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPClusterURL(a.info.GetCell(row, 7).Text, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleClusters, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 7).Text, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 

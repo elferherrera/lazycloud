@@ -58,7 +58,7 @@ func TestHelpTextEmptyVersion(t *testing.T) {
 	// A zero-value version (bad ldflags) must not leave a double
 	// space in the header; alignment spaces inside the body are fine.
 	header := strings.SplitN(helpText(""), "\n", 2)[0]
-	if want := "lazycloud — browse GCP resources in the terminal"; header != want {
+	if want := "lazycloud: browse cloud resources in the terminal (gcp, nebius)"; header != want {
 		t.Errorf("header = %q, want %q", header, want)
 	}
 }

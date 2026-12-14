@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -67,7 +68,7 @@ var disksView = viewDef{
 	},
 	samples: []any{providers.Disk{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPDiskURL(appState.ProjectID, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleDisks, cloud.ConsoleRef{ProjectID: appState.ProjectID, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -87,7 +88,7 @@ var disksAllView = viewDef{
 	},
 	samples: []any{providers.Disk{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPDiskURL(a.info.GetCell(row, 8).Text, a.info.GetCell(row, 1).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleDisks, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 8).Text, Region: a.info.GetCell(row, 1).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 

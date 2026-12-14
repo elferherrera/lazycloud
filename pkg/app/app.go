@@ -14,11 +14,19 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
 type app struct {
-	tapp                 *tview.Application
+	tapp *tview.Application
+	// cloudFlag holds the --cloud value Run received, so :cloud can
+	// report the flag as the active source and honor it if the user
+	// re-resolves.
+	cloudFlag string
+	// cloudSwitched records that a :cloud switch ran this session, so
+	// the listing names the session instead of the boot resolution.
+	cloudSwitched        bool
 	uiMu                 sync.Mutex
 	loadMu               sync.Mutex
 	bg                   sync.WaitGroup
@@ -74,6 +82,10 @@ type app struct {
 	// the small-screen height clamp.
 	settingsPanel tview.Primitive
 	settingsOpen  atomic.Bool
+
+	// cloudList is the picker's list, kept so tests can drive its
+	// selection without a live screen.
+	cloudList *tview.List
 
 	// relations graph page state: the focus node the art is centered on,
 	// the edges touching it (resolver order, stable) and the selected
@@ -330,7 +342,23 @@ func (a *app) applyThemeToWidgets() {
 	a.applyFilter()
 }
 
+// setView guards GCP-only kinds on other clouds: their fetchers sit
+// outside the registry's Fetchers struct, so a foreign cache would
+// feed them rows for the wrong cloud. The yellow notice stays up
+// until the next status reset, and the view kind stays untouched.
+func (a *app) setViewGuard(kind viewKind) bool {
+	if cloudSupported(kind) {
+		return true
+	}
+	a.statusSticky(fmt.Sprintf("[yellow]%s view is gcp-only, switch with :cloud %s[-]", views[kind].title, cloud.GCP))
+	return false
+}
+
 func (a *app) setView(kind viewKind) {
+	if !a.setViewGuard(kind) {
+		a.cmd.SetText("")
+		return
+	}
 	def := views[kind]
 	rows, err := def.load(a)
 	if err != nil {

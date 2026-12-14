@@ -61,6 +61,14 @@ type deps struct {
 	// installSkill writes one skill under a base dir; the default
 	// touches the filesystem, tests inject a fake for error paths.
 	installSkill func(base, name, content string) (string, error)
+	// resolveCloud names the cloud a `cloud` invocation reports as
+	// active; the default reads env plus config through the registry.
+	resolveCloud func() (cloudProviders.Resolved, error)
+	// saveConfiguredCloud persists the cloud key to config.yaml;
+	// `cloud use` goes through it, tests inject a fake.
+	saveConfiguredCloud func(name string) error
+	// envCloud reads LAZYCLOUD_CLOUD for the `cloud use` warning.
+	envCloud func() string
 }
 
 func defaultDeps() deps {
@@ -72,8 +80,11 @@ func defaultDeps() deps {
 		saveViewUpdate: func(cache *providers.Cache, view, projectID string) error {
 			return cache.SaveViewUpdate(view, projectID)
 		},
-		skillsBaseDir: defaultSkillsBaseDir,
-		installSkill:  installSkillFiles,
+		skillsBaseDir:       defaultSkillsBaseDir,
+		installSkill:        installSkillFiles,
+		resolveCloud:        defaultResolveCloud,
+		saveConfiguredCloud: providers.SaveConfiguredCloud,
+		envCloud:            cloudProviders.FromEnv,
 	}
 }
 
@@ -146,7 +157,7 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 func isCLICommand(args []string) bool {
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
-		case "resources", "projects", "list", "get", "skill":
+		case "resources", "projects", "list", "get", "skill", "cloud":
 			return true
 		case "--cloud":
 			i++
@@ -203,6 +214,8 @@ func ExecuteDeps(args []string, stdout, stderr io.Writer, d deps) int {
 		return runCommand(args, stdout, stderr, d)
 	case "skill":
 		return runSkill(args, stdout, stderr, d)
+	case "cloud":
+		return runCloud(args, stdout, stderr, wireCloudDeps(d))
 	}
 	return NotHandled
 }
