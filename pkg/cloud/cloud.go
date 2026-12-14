@@ -85,6 +85,8 @@ type Provider struct {
 	// resource nouns ("projects"); absent means the standard columns,
 	// so a cloud only overrides what its data actually reshapes.
 	TableHeaders map[string][]string
+	// Console is the web console behind the g shortcut.
+	Console Console
 	// CacheFileSuffix distinguishes the cloud's cache db under
 	// ~/.config/lazycloud/. Empty means the original cache.db, so
 	// existing GCP users keep their data with no migration.
@@ -115,6 +117,7 @@ func init() {
 		Name:      GCP,
 		Fetchers:  gcpFetchers(),
 		Relations: gcpRelations(),
+		Console:   gcpConsole(),
 		NewCache:  providers.NewCache,
 	})
 }

@@ -14,7 +14,10 @@ func init() {
 		Fetchers:        nebiusFetchers(),
 		TableHeaders:    nebiusTableHeaders(),
 		CacheFileSuffix: "nebius",
-		NewCache:        NewNebiusCache,
+		// No verified deep links exist yet, so every kind falls back
+		// to the console home.
+		Console:  Console{Home: "https://console.nebius.com/", Label: "Nebius"},
+		NewCache: NewNebiusCache,
 	})
 }
 

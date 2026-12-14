@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -94,7 +95,7 @@ var ipsView = viewDef{
 	},
 	samples: []any{providers.IPAddress{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPAddressesURL(appState.ProjectID, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleAddresses, cloud.ConsoleRef{ProjectID: appState.ProjectID, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -159,6 +160,6 @@ var ipsAllView = viewDef{
 	samples: []any{providers.IPAddress{}},
 	consoleURL: func(a *app, row int) string {
 		projectID := a.info.GetCell(row, 8).Text
-		return providers.GCPAddressesURL(projectID, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleAddresses, cloud.ConsoleRef{ProjectID: projectID, Name: a.info.GetCell(row, 0).Text})
 	},
 }

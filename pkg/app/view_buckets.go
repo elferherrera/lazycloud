@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -78,7 +79,7 @@ var bucketsView = viewDef{
 	},
 	samples: []any{providers.Bucket{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPBucketURL(appState.ProjectID, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleBuckets, cloud.ConsoleRef{ProjectID: appState.ProjectID, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -98,7 +99,7 @@ var bucketsAllView = viewDef{
 	},
 	samples: []any{providers.Bucket{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPBucketURL(a.info.GetCell(row, 6).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleBuckets, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 6).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 

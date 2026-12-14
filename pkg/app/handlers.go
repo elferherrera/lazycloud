@@ -265,7 +265,7 @@ func init() {
 		{key: 'C', desc: "switch cloud", run: (*app).openCloudPicker},
 		{key: 'y', desc: "copy row to clipboard", run: (*app).copyRow},
 		{key: 'v', desc: "show row details", run: (*app).showRowDetails},
-		{key: 'g', desc: "open in GCP console", run: (*app).openConsole},
+		{key: 'g', desc: "open in cloud console", run: (*app).openConsole},
 		{
 			key:     'G',
 			desc:    "relations graph",
@@ -1141,14 +1141,14 @@ func (a *app) openConsole() {
 	}
 	url := views[appState.ViewKind].consoleURL(a, row)
 	if url == "" {
-		a.statusText("[red]Cluster not found in cache (press u to refresh)[-]")
+		a.statusText("[red]No console link for this row on the active cloud[-]")
 		return
 	}
 	if err := openBrowser(url); err != nil {
 		a.statusText("[red]Failed to open browser: [-]" + err.Error())
 		return
 	}
-	a.statusText("[green]Opened GCP console in browser[-]")
+	a.statusText(fmt.Sprintf("[green]Opened %s console in browser[-]", consoleLabel()))
 }
 
 func (a *app) openFileInEditor(path string) error {

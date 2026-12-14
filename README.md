@@ -92,7 +92,7 @@ Press `?` inside the TUI for the always up-to-date help overlay.
 | `v` | Show focused row details |
 | `G` | Relations graph for the focused row (depth-1 neighbors, from cache; `:graph` also works) |
 | `f` | Full relations graph for the focused row (depth walk to the node budget; `:graph full` also works) |
-| `g` | Open focused resource in GCP Console |
+| `g` | Open focused resource in the active cloud console (GCP deep link, otherwise the provider console home) |
 | `a` | Toggle all-projects view |
 | `space` | Projects view with the filter ready to type |
 | `b` | Back to the previous view (any view you navigated from) |

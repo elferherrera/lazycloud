@@ -2,8 +2,8 @@ package app
 
 import (
 	"fmt"
-	neturl "net/url"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -76,7 +76,6 @@ var projectsView = viewDef{
 	},
 	samples: []any{providers.Project{}},
 	consoleURL: func(a *app, row int) string {
-		return "https://console.cloud.google.com/home/dashboard?project=" +
-			neturl.QueryEscape(a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleProjects, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 0).Text})
 	},
 }

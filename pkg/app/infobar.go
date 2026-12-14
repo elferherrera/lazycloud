@@ -123,7 +123,7 @@ var infobarShortDesc = map[string]string{
 	"update cache for all views":                    "update all",
 	"copy row to clipboard":                         "copy",
 	"show row details":                              "details",
-	"open in GCP console":                           "console",
+	"open in cloud console":                         "console",
 	"open logs in GCP console":                      "logs",
 	"SSH to VM via IAP":                             "ssh",
 	"show workloads for cluster":                    "workloads",

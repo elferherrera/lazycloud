@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -73,7 +74,7 @@ var accountsView = viewDef{
 	},
 	samples: []any{providers.ServiceAccount{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPServiceAccountURL(appState.ProjectID, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleServiceAccounts, cloud.ConsoleRef{ProjectID: appState.ProjectID, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 
@@ -93,7 +94,7 @@ var accountsAllView = viewDef{
 	},
 	samples: []any{providers.ServiceAccount{}},
 	consoleURL: func(a *app, row int) string {
-		return providers.GCPServiceAccountURL(a.info.GetCell(row, 5).Text, a.info.GetCell(row, 0).Text)
+		return consoleLink(cloud.ConsoleServiceAccounts, cloud.ConsoleRef{ProjectID: a.info.GetCell(row, 5).Text, Name: a.info.GetCell(row, 0).Text})
 	},
 }
 

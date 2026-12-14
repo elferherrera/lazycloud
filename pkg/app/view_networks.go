@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -114,9 +115,9 @@ var networksView = viewDef{
 		name := a.info.GetCell(row, 1).Text
 		region := a.info.GetCell(row, 2).Text
 		if a.info.GetCell(row, 0).Text == networkKindVPC {
-			return providers.GCPNetworkURL(appState.ProjectID, name)
+			return consoleLink(cloud.ConsoleNetworks, cloud.ConsoleRef{ProjectID: appState.ProjectID, Name: name})
 		}
-		return providers.GCPSubnetworkURL(appState.ProjectID, region, name)
+		return consoleLink(cloud.ConsoleSubnets, cloud.ConsoleRef{ProjectID: appState.ProjectID, Region: region, Name: name})
 	},
 }
 
@@ -197,8 +198,8 @@ var networksAllView = viewDef{
 		name := a.info.GetCell(row, 1).Text
 		region := a.info.GetCell(row, 2).Text
 		if a.info.GetCell(row, 0).Text == networkKindVPC {
-			return providers.GCPNetworkURL(projectID, name)
+			return consoleLink(cloud.ConsoleNetworks, cloud.ConsoleRef{ProjectID: projectID, Name: name})
 		}
-		return providers.GCPSubnetworkURL(projectID, region, name)
+		return consoleLink(cloud.ConsoleSubnets, cloud.ConsoleRef{ProjectID: projectID, Region: region, Name: name})
 	},
 }

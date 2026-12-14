@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
@@ -16,6 +17,20 @@ var (
 	envCloud               = cloud.FromEnv
 	cloudGet               = cloud.Get
 )
+
+// defaultConsole seeds the g shortcut before any cloud was bound;
+// empty appState.Cloud means gcp, the same fallback Get applies.
+func defaultConsole() cloud.Console {
+	p, err := cloud.Get(cloud.GCP)
+	if err != nil {
+		return cloud.Console{}
+	}
+	return p.Console
+}
+
+// activeConsole mirrors the fetcher seams: tests stub it, and
+// bindCloudSeams repoints it when the cloud switches.
+var activeConsole = defaultConsole()
 
 // resolveActiveCloud runs the precedence chain for the TUI: the flag
 // value Run received, then LAZYCLOUD_CLOUD, then the config key, then
@@ -44,6 +59,26 @@ func bindCloudSeams(p cloud.Provider) {
 	listProjectBuckets = f.Buckets
 	listProjectServiceAccounts = f.ServiceAccounts
 	listProjectIAMPolicy = f.IAMBindings
+	activeConsole = p.Console
+}
+
+// consoleLink resolves a row's console URL through the active
+// cloud, so view closures stay provider-agnostic.
+func consoleLink(kind string, ref cloud.ConsoleRef) string {
+	return activeConsole.Link(kind, ref)
+}
+
+// consoleLabel names the cloud in status text; the pre-switch empty
+// appState.Cloud is gcp, and a cloud without a Label falls back to
+// its name so the status never shows a blank.
+func consoleLabel() string {
+	if activeConsole.Label != "" {
+		return activeConsole.Label
+	}
+	if appState.Cloud == "" {
+		return "GCP"
+	}
+	return strings.ToUpper(appState.Cloud)
 }
 
 // cloudViewKinds are the views the registry's Fetchers struct cannot
