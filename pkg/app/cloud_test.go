@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
+
 	cloudpkg "github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
@@ -173,25 +175,235 @@ func TestSetViewGuardAllowsSharedKindOnNebius(t *testing.T) {
 	}
 }
 
-func TestRunCloudCommandNoArgListsClouds(t *testing.T) {
+// pickerEnter fires the list's selection handler on the current row,
+// the same Enter the tview List runs when focused, without a live
+// screen.
+func (a *app) pickerEnter() {
+	a.cloudList.InputHandler()(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone), nil)
+}
+
+func TestCloudPickerRowsListEveryCloudWithActiveMarker(t *testing.T) {
 	a := newCloudTestApp(t)
 	stubCloudSeams(t, "nebius")
-	// A boot that resolved nebius from config fills the session cloud;
-	// the listing must trust that session value, not re-resolve.
 	appState.Cloud = cloudpkg.Nebius
+	rows, err := a.cloudPickerRows()
+	if err != nil {
+		t.Fatalf("cloudPickerRows: %v", err)
+	}
+	names := cloudpkg.Names()
+	if len(rows) != len(names) {
+		t.Fatalf("rows = %d, want one per registered cloud (%d)", len(rows), len(names))
+	}
+	for i, row := range rows {
+		if row.name != names[i] {
+			t.Errorf("row %d name = %q, want %q", i, row.name, names[i])
+		}
+		wantMarker := ""
+		if row.name == cloudpkg.Nebius {
+			wantMarker = "(active, from config)"
+		}
+		if row.marker != wantMarker {
+			t.Errorf("row %s marker = %q, want %q", row.name, row.marker, wantMarker)
+		}
+		if !strings.Contains(row.cache, "cache-nebius.db") && row.name == cloudpkg.Nebius {
+			t.Errorf("nebius row must name its cache db, got %q", row.cache)
+		}
+		if !strings.HasSuffix(row.cache, ".db") {
+			t.Errorf("row %s must carry a cache path, got %q", row.name, row.cache)
+		}
+	}
+}
+
+func TestCloudPickerOpenShowsActiveFromSessionAfterSwitch(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	a.switchCloud(cloudpkg.Nebius)
+	rows, err := a.cloudPickerRows()
+	if err != nil {
+		t.Fatalf("cloudPickerRows after switch: %v", err)
+	}
+	var nebiusRow *cloudPickerRow
+	for i := range rows {
+		if rows[i].name == cloudpkg.Nebius {
+			nebiusRow = &rows[i]
+		}
+	}
+	if nebiusRow == nil {
+		t.Fatal("picker must list nebius")
+	}
+	if nebiusRow.marker != "(active, from session)" {
+		t.Errorf("marker = %q, want session source after a switch", nebiusRow.marker)
+	}
+}
+
+func TestOpenCloudPickerBuildsPageAndTakesFocus(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	a.openCloudPicker()
+	if !a.cloudPickerOpen() {
+		t.Fatal("openCloudPicker must add the picker as the front page")
+	}
+	if a.tapp.GetFocus() != a.cloudList {
+		t.Error("picker must take focus on open")
+	}
+	a.closeCloudPicker()
+	if a.cloudPickerOpen() {
+		t.Error("closeCloudPicker must remove the page")
+	}
+	if a.tapp.GetFocus() != a.info {
+		t.Error("close must hand focus back to the main view")
+	}
+}
+
+func TestCloudPickerEnterSwitchesAndPersists(t *testing.T) {
+	a := newCloudTestApp(t)
+	saved := stubCloudSeams(t, "")
+	oldCache := a.cache
+	a.openCloudPicker()
+	// Down moves the selection onto nebius, the second row; Enter must
+	// switch, persist, and close the picker.
+	a.cloudList.InputHandler()(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone), nil)
+	a.pickerEnter()
+	if appState.Cloud != cloudpkg.Nebius {
+		t.Fatalf("Cloud = %q, want nebius after Enter", appState.Cloud)
+	}
+	if len(*saved) != 1 || (*saved)[0] != cloudpkg.Nebius {
+		t.Errorf("config writes = %v, want one nebius write", *saved)
+	}
+	if a.cache == oldCache {
+		t.Error("Enter must swap the cache")
+	}
+	if a.cloudPickerOpen() {
+		t.Error("Enter must close the picker after the switch")
+	}
+	if !strings.Contains(a.status.GetText(false), "Switched to nebius") {
+		t.Errorf("status = %q, want switch confirmation", a.status.GetText(false))
+	}
+}
+
+func TestCloudPickerEnterOnActiveIsNoOp(t *testing.T) {
+	a := newCloudTestApp(t)
+	saved := stubCloudSeams(t, "")
+	oldCache := a.cache
+	appState.Cloud = cloudpkg.GCP
+	a.openCloudPicker()
+	// The selection starts on gcp, the active row: Enter closes and
+	// says it is already active, without a switch.
+	a.pickerEnter()
+	if appState.Cloud != cloudpkg.GCP {
+		t.Fatalf("Cloud = %q, active row must not switch", appState.Cloud)
+	}
+	if a.cache != oldCache {
+		t.Error("active row must not swap the cache")
+	}
+	if len(*saved) != 0 {
+		t.Errorf("active row must not write config, got %v", *saved)
+	}
+	if a.cloudPickerOpen() {
+		t.Error("active row Enter must still close the picker")
+	}
+	if !strings.Contains(a.status.GetText(false), "already active") {
+		t.Errorf("status = %q, want already-active notice", a.status.GetText(false))
+	}
+}
+
+func TestCloudPickerEscClosesWithoutSwitching(t *testing.T) {
+	a := newCloudTestApp(t)
+	saved := stubCloudSeams(t, "")
+	a.openCloudPicker()
+	a.escapePressed()
+	if a.cloudPickerOpen() {
+		t.Fatal("Esc must close the picker")
+	}
+	if appState.Cloud != "" {
+		t.Errorf("Esc must not switch, Cloud = %q", appState.Cloud)
+	}
+	if len(*saved) != 0 {
+		t.Errorf("Esc must not write config, got %v", *saved)
+	}
+}
+
+func TestCloudPickerReopenShowsNewActiveCloud(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	a.openCloudPicker()
+	a.cloudList.InputHandler()(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone), nil)
+	a.pickerEnter()
+	a.openCloudPicker()
+	rows, err := a.cloudPickerRows()
+	if err != nil {
+		t.Fatalf("cloudPickerRows on reopen: %v", err)
+	}
+	for _, row := range rows {
+		want := ""
+		if row.name == cloudpkg.Nebius {
+			want = "(active, from session)"
+		}
+		if row.marker != want {
+			t.Errorf("reopen row %s marker = %q, want %q", row.name, row.marker, want)
+		}
+	}
+	// The freshly built list must carry the same rows.
+	count := a.cloudList.GetItemCount()
+	if count != len(rows) {
+		t.Errorf("list items = %d, want %d", count, len(rows))
+	}
+}
+
+func TestCloudKeybindingOpensPicker(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	// The C shortcut comes from the shortcuts table, the same source
+	// the help overlay renders, so the help test covers the desc.
+	var found *shortcut
+	for i := range shortcuts {
+		if shortcuts[i].key == 'C' {
+			found = &shortcuts[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("shortcuts table must bind C")
+	}
+	if found.desc != "switch cloud" {
+		t.Errorf("C desc = %q, want 'switch cloud'", found.desc)
+	}
+	event := tcell.NewEventKey(tcell.KeyRune, 'C', tcell.ModNone)
+	if !found.matches(event) {
+		t.Fatal("C shortcut must match its rune event")
+	}
+	found.run(a)
+	if !a.cloudPickerOpen() {
+		t.Fatal("C must open the cloud picker")
+	}
+}
+
+func TestRunCloudCommandNoArgOpensPicker(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "nebius")
 	a.runCloudCommand(nil)
-	text := a.status.GetText(false)
-	if !strings.Contains(text, "clouds:") {
-		t.Fatalf("status = %q, want cloud listing", text)
+	if !a.cloudPickerOpen() {
+		t.Fatal(":cloud with no argument must open the picker")
 	}
-	if !strings.Contains(text, "nebius (active, from config)") {
-		t.Errorf("listing must mark nebius active from config: %q", text)
+}
+
+func TestGCPOnlyGuardHoldsAfterPickerSwitchToNebius(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	a.openCloudPicker()
+	// Down moves the selection onto nebius; Enter switches through the
+	// same switchCloud the typed :cloud path uses.
+	a.cloudList.InputHandler()(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone), nil)
+	a.pickerEnter()
+	if appState.Cloud != cloudpkg.Nebius {
+		t.Fatalf("Cloud = %q, want nebius after picker switch", appState.Cloud)
 	}
-	if !strings.Contains(text, "gcp") {
-		t.Errorf("listing must show gcp: %q", text)
+	before := appState.ViewKind
+	a.setView(viewFirewalls)
+	if appState.ViewKind != before {
+		t.Errorf("guard must leave ViewKind at %q after a picker switch, got %q", before, appState.ViewKind)
 	}
-	if !a.statusShowing {
-		t.Error("listing must keep the status row open")
+	if !strings.Contains(a.status.GetText(false), "gcp-only") {
+		t.Errorf("status = %q, want gcp-only notice", a.status.GetText(false))
 	}
 }
 
@@ -311,14 +523,22 @@ func TestSwitchCloudSaveFailureKeepsSessionSwitch(t *testing.T) {
 	}
 }
 
-func TestListCloudsAfterSwitchShowsSessionSource(t *testing.T) {
+func TestSwitchCloudAfterSwitchShowsSessionSource(t *testing.T) {
 	a := newCloudTestApp(t)
 	stubCloudSeams(t, "")
 	a.switchCloud(cloudpkg.Nebius)
-	a.runCloudCommand(nil)
-	text := a.status.GetText(true)
-	if !strings.Contains(text, "nebius (active, from session)") {
-		t.Errorf("listing = %q, want nebius marked from session", text)
+	rows, err := a.cloudPickerRows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var marker string
+	for _, row := range rows {
+		if row.name == cloudpkg.Nebius {
+			marker = row.marker
+		}
+	}
+	if marker != "(active, from session)" {
+		t.Errorf("marker = %q, want nebius marked from session", marker)
 	}
 }
 

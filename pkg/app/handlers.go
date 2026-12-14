@@ -259,6 +259,10 @@ func init() {
 		},
 		{key: 'u', desc: "update cache", run: (*app).refreshView},
 		{key: 'U', desc: "update cache for all views", run: (*app).refreshProjectViews},
+		// Capital C is free (lowercase c belongs to cluster actions); it
+		// opens the picker, so the help overlay and the infobar pick the
+		// binding up from this table automatically.
+		{key: 'C', desc: "switch cloud", run: (*app).openCloudPicker},
 		{key: 'y', desc: "copy row to clipboard", run: (*app).copyRow},
 		{key: 'v', desc: "show row details", run: (*app).showRowDetails},
 		{key: 'g', desc: "open in GCP console", run: (*app).openConsole},
@@ -379,6 +383,12 @@ func (a *app) inputCapture(event *tcell.EventKey) *tcell.EventKey {
 	// and enter, and arrows must reach the art view for scrolling, so no
 	// global rune shortcut (space included) may fire under the page.
 	if page, _ := a.pages.GetFrontPage(); page == "relations" {
+		return event
+	}
+	// Same for the cloud picker: the list owns its keys while focused,
+	// arrows and Enter drive the selection instead of firing the
+	// global shortcuts.
+	if page, _ := a.pages.GetFrontPage(); page == cloudPickerPage {
 		return event
 	}
 	if a.tapp.GetFocus() == a.cmd {
@@ -1232,6 +1242,13 @@ func (a *app) escapePressed() {
 	// Esc on an overlay dismisses it, the next Esc closes the search panel.
 	if name, _ := a.pages.GetFrontPage(); name == "settings" {
 		a.closeSettings()
+		return
+	}
+	// The cloud picker sits under the settings page in the close order
+	// but above the detail overlays: it is modal like them, and Esc
+	// must never leak a switch while dismissing it.
+	if name, _ := a.pages.GetFrontPage(); name == cloudPickerPage {
+		a.closeCloudPicker()
 		return
 	}
 	if name, _ := a.pages.GetFrontPage(); name == "vm" || name == "ip" || name == "lb" || name == "dns" || name == "cluster" || name == "row" || name == "route" || name == "pods" || name == "relations" {

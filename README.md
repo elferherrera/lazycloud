@@ -87,6 +87,7 @@ Press `?` inside the TUI for the always up-to-date help overlay.
 | `Ctrl-/` / `:search` | Search side panel across every view and project (see [Search](#search)) |
 | `u` | Refresh view (re-fetch from the GCP API and update the cache) |
 | `U` | Refresh every view of the current project, one after another (the status bar shows the view being fetched) |
+| `C` | Switch cloud: opens the cloud picker overlay, one row per registered cloud with the active marker, its source and cache file. Enter switches through the same path as `:cloud <name>` (cache swap, view reset, persistence), Enter on the active row just closes, Esc cancels |
 | `y` | Copy focused row (JSON) to clipboard |
 | `v` | Show focused row details |
 | `G` | Relations graph for the focused row (depth-1 neighbors, from cache; `:graph` also works) |
@@ -142,7 +143,7 @@ Anything with arguments or not matching a view name is treated as a command; unk
 | `:sort asc <column>` / `:sort desc <column>` | Sort the currently visible rows by a column (the active filter, if any, stays active). The column name matches the view headers case-insensitively, spaces allowed (e.g. `:sort asc name`, `:sort desc machine type`) |
 | `:write <file>` | Write the currently visible rows to a file in the current folder: `*.csv` writes the table (headers + visible columns), `*.json` / `*.yaml` write the full resource details of every visible element |
 | `:graph [full]` | Relations graph for the selected row: neighbors by default, `full` walks the graph up to the node budget (kinds never fetched are named in a footer) |
-| `:cloud` | List the registered clouds in the status line, marking the active one and where it resolved from (`flag`, `env`, `config`, `default`) |
+| `:cloud` | Open the cloud picker overlay (same as `C`): one row per registered cloud, the active one marked with where it resolved from (`flag`, `env`, `config`, `default`, or `session` after a switch) and the cache file each cloud uses, with the resolution order in the footer |
 | `:cloud <name>` | Switch the active cloud: opens the cloud's cache, rebinds the views, resets state to the projects view. Views only GCP fetchers back (firewalls, peerings, load balancers, DNS, and friends) refuse to open on other clouds with a yellow notice instead of showing foreign data; `:cloud gcp` switches back |
 
 ### Context-sensitive
@@ -167,7 +168,7 @@ Anything with arguments or not matching a view name is treated as a command; unk
 
 ### Shortcut bar
 
-A one-line bar above the status bar shows the keys available in the current view: panel-specific keys first, then the global ones (`u U y v g ? q : / a space b F1`), fitted to the terminal width. When the terminal is too narrow to show everything it ends with `+N more in ?`, and the full list always lives in the `?` help overlay.
+A one-line bar above the status bar shows the keys available in the current view: panel-specific keys first, then the global ones (`u U C y v g ? q : / a space b F1`), fitted to the terminal width. When the terminal is too narrow to show everything it ends with `+N more in ?`, and the full list always lives in the `?` help overlay.
 
 Two ways to tune it: `F1` in the settings panel toggles it (`Shortcut bar`), or set `infobar.show_shortcuts: false` in `config.yaml`. `infobar.sort_order` picks the order: `current` (panel keys first, then globals, the default) or `alphabetical` (every key by name).
 

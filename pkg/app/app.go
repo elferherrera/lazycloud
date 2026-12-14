@@ -83,6 +83,10 @@ type app struct {
 	settingsPanel tview.Primitive
 	settingsOpen  atomic.Bool
 
+	// cloudList is the picker's list, kept so tests can drive its
+	// selection without a live screen.
+	cloudList *tview.List
+
 	// relations graph page state: the focus node the art is centered on,
 	// the edges touching it (resolver order, stable) and the selected
 	// edge the footer names. graphMode keeps the G vs f depth across jumps.

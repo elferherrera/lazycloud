@@ -105,13 +105,12 @@ func (a *app) statusSticky(text string) {
 	a.updateStatusHeight()
 }
 
-// runCloudCommand handles :cloud. No argument lists the registered
-// clouds with the active one marked; one argument switches the active
-// cloud, which means a new cache db and a rebind of the fetcher
-// seams.
+// runCloudCommand handles :cloud. No argument opens the cloud picker;
+// one argument switches the active cloud, which means a new cache db
+// and a rebind of the fetcher seams.
 func (a *app) runCloudCommand(args []string) {
 	if len(args) == 0 {
-		a.listClouds()
+		a.openCloudPicker()
 		return
 	}
 	if len(args) > 1 {
@@ -119,40 +118,6 @@ func (a *app) runCloudCommand(args []string) {
 		return
 	}
 	a.switchCloud(args[0])
-}
-
-// listClouds shows the registered clouds in the status line, marking
-// the active one and naming where its value came from. A :cloud switch
-// is the session's truth: after one, the marker names the session, not
-// the flag/env/config chain that picked the boot cloud.
-func (a *app) listClouds() {
-	active := appState.Cloud
-	if active == "" {
-		active = cloud.GCP
-	}
-	var source cloud.Source
-	if a.cloudSwitched {
-		source = "session"
-	} else {
-		resolved, err := resolveActiveCloud(a.cloudFlag)
-		if err != nil {
-			a.statusText(fmt.Sprintf("[red]%v[-]", err))
-			return
-		}
-		source = resolved.Source
-	}
-	line := ""
-	for i, name := range cloud.Names() {
-		if i > 0 {
-			line += " "
-		}
-		if name == active {
-			line += name + " (active, from " + string(source) + ")"
-			continue
-		}
-		line += name
-	}
-	a.statusSticky("[yellow]clouds: [-]" + line)
 }
 
 // switchCloud rebinds the app to the named cloud and persists the

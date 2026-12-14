@@ -80,7 +80,7 @@ var helpCommands = []struct {
 	{"write", "<file.csv|json|yaml>", "write the records to a file"},
 	{"search", "", "open the search panel"},
 	{"graph", "", "show the relations graph for the selected row"},
-	{"cloud", "[<name>]", "list clouds or switch the active cloud"},
+	{"cloud", "[<name>]", "switch the active cloud (no name opens the picker)"},
 }
 
 // helpText renders the help overlay content as colored lines grouped by
