@@ -12,9 +12,9 @@ import (
 func helpText(version string) string {
 	var b strings.Builder
 	if version != "" {
-		fmt.Fprintf(&b, "lazycloud %s — browse GCP resources in the terminal\n", version)
+		fmt.Fprintf(&b, "lazycloud %s: browse cloud resources in the terminal (gcp, nebius)\n", version)
 	} else {
-		b.WriteString("lazycloud — browse GCP resources in the terminal\n")
+		b.WriteString("lazycloud: browse cloud resources in the terminal (gcp, nebius)\n")
 	}
 	b.WriteString(`
 Usage:
@@ -32,7 +32,7 @@ Usage:
 Flags:
   --cloud <name>     pick the cloud for this invocation (default: LAZYCLOUD_CLOUD, else config, else gcp)
   --project <id>     scope to one project (default: LAZYCLOUD_PROJECT, else all projects)
-  --refresh          re-fetch from GCP before printing (list only)
+  --refresh          re-fetch from the active cloud before printing (list only)
   --json             JSON array, the default
   --ndjson           one JSON object per line
   --yaml             YAML
