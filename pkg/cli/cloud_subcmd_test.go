@@ -203,6 +203,16 @@ func TestExecuteCloudUseExtraArg(t *testing.T) {
 	}
 }
 
+func TestExecuteCloudListExtraArg(t *testing.T) {
+	d, _, stderr := cloudTestDeps(t)
+	if code := ExecuteDeps([]string{"lazycloud", "cloud", "list", "extra"}, new(bytes.Buffer), stderr, d); code != exitUsage {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "unexpected argument") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
 func TestExecuteCloudUnknownSubcommand(t *testing.T) {
 	d, _, stderr := cloudTestDeps(t)
 	if code := ExecuteDeps([]string{"lazycloud", "cloud", "frob"}, new(bytes.Buffer), stderr, d); code != exitUsage {

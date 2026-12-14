@@ -85,11 +85,17 @@ func TestResolveUnknownEnvMarkedFromEnv(t *testing.T) {
 	}
 }
 
-func TestResolveUnknownConfigNotFromEnv(t *testing.T) {
+func TestResolveUnknownConfigNamesConfigFile(t *testing.T) {
 	_, err := Resolve("", "", "azure")
 	var uc *ErrUnknownCloud
 	if !asType(err, &uc) {
 		t.Fatalf("Resolve() error = %v, want ErrUnknownCloud", err)
+	}
+	if !uc.FromConfig {
+		t.Fatal("config-sourced error must carry FromConfig")
+	}
+	if !strings.Contains(err.Error(), "config.yaml") {
+		t.Fatalf("message must name config.yaml: %q", err.Error())
 	}
 	if uc.FromEnv {
 		t.Fatal("config-sourced error must not carry FromEnv")

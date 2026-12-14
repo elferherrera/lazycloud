@@ -36,6 +36,9 @@ func runCloud(args []string, stdout, stderr io.Writer, d deps) int {
 	case "":
 		return cloudList(stdout, stderr, d)
 	case "list":
+		if len(rest) > 0 {
+			return usageErr(stderr, "unexpected argument %q", rest[0])
+		}
 		return cloudList(stdout, stderr, d)
 	case "use":
 		if len(rest) == 0 {

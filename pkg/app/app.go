@@ -24,6 +24,9 @@ type app struct {
 	// report the flag as the active source and honor it if the user
 	// re-resolves.
 	cloudFlag            string
+	// cloudSwitched records that a :cloud switch ran this session, so
+	// the listing names the session instead of the boot resolution.
+	cloudSwitched        bool
 	uiMu                 sync.Mutex
 	loadMu               sync.Mutex
 	bg                   sync.WaitGroup

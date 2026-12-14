@@ -12,7 +12,8 @@ import (
 // lookup directly.
 var (
 	resolveConfiguredCloud = providers.LoadConfiguredCloud
-	envCloud              = cloud.FromEnv
+	saveConfiguredCloud    = providers.SaveConfiguredCloud
+	envCloud               = cloud.FromEnv
 	cloudGet               = cloud.Get
 )
 
@@ -121,18 +122,24 @@ func (a *app) runCloudCommand(args []string) {
 }
 
 // listClouds shows the registered clouds in the status line, marking
-// the active one and naming where its value came from, so the user
-// can see why a switch did not stick: a flag or env value outranks
-// the saved config.
+// the active one and naming where its value came from. A :cloud switch
+// is the session's truth: after one, the marker names the session, not
+// the flag/env/config chain that picked the boot cloud.
 func (a *app) listClouds() {
-	resolved, err := resolveActiveCloud(a.cloudFlag)
-	if err != nil {
-		a.statusText(fmt.Sprintf("[red]%v[-]", err))
-		return
-	}
-	active := resolved.Provider.Name
+	active := appState.Cloud
 	if active == "" {
 		active = cloud.GCP
+	}
+	var source cloud.Source
+	if a.cloudSwitched {
+		source = "session"
+	} else {
+		resolved, err := resolveActiveCloud(a.cloudFlag)
+		if err != nil {
+			a.statusText(fmt.Sprintf("[red]%v[-]", err))
+			return
+		}
+		source = resolved.Source
 	}
 	line := ""
 	for i, name := range cloud.Names() {
@@ -140,7 +147,7 @@ func (a *app) listClouds() {
 			line += " "
 		}
 		if name == active {
-			line += "[" + name + "] from " + string(resolved.Source)
+			line += name + " (active, from " + string(source) + ")"
 			continue
 		}
 		line += name
@@ -148,9 +155,12 @@ func (a *app) listClouds() {
 	a.statusSticky("[yellow]clouds: [-]" + line)
 }
 
-// switchCloud rebinds the app to the named cloud. Everything that can
+// switchCloud rebinds the app to the named cloud and persists the
+// choice, so the next boot opens the same cloud. Everything that can
 // fail runs before any state changes, so a failure leaves the old
-// cloud, cache, and view exactly as they were.
+// cloud, cache, and view exactly as they were. A failed config write
+// keeps the session switch: the user asked for this cloud now, the
+// file only carries the choice forward.
 func (a *app) switchCloud(name string) {
 	res, newCache, err := a.prepareCloudSwitch(name)
 	if err != nil {
@@ -158,8 +168,13 @@ func (a *app) switchCloud(name string) {
 		return
 	}
 	a.applyCloudSwitch(res, newCache)
-	a.statusText(fmt.Sprintf("[green]Switched to %s[-]", res.Provider.Name))
+	a.cloudSwitched = true
 	a.refreshInfobar()
+	if err := saveConfiguredCloud(res.Provider.Name); err != nil {
+		a.statusSticky(fmt.Sprintf("[yellow]Switched to %s, config not saved: %v[-]", res.Provider.Name, err))
+		return
+	}
+	a.statusText(fmt.Sprintf("[green]Switched to %s[-]", res.Provider.Name))
 }
 
 // prepareCloudSwitch runs the failing half of a switch without

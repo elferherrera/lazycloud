@@ -23,17 +23,25 @@ const (
 const EnvCloud = "LAZYCLOUD_CLOUD"
 
 // ErrUnknownCloud reports a cloud name outside the registry. Its
-// message carries the valid names, so flag and env errors read the
-// same and no caller needs its own valid-name list.
+// message carries the valid names and which source named the bad
+// value, so flag, env, and config errors each point at their own
+// input.
 type ErrUnknownCloud struct {
 	Name    string
 	Valid   []string
 	FromEnv bool
+	// FromConfig marks a value that came from the config file, so the
+	// error names config.yaml the same way the env case names
+	// LAZYCLOUD_CLOUD.
+	FromConfig bool
 }
 
 func (e *ErrUnknownCloud) Error() string {
 	if e.FromEnv {
 		return fmt.Sprintf("invalid %s %q, valid: %s", EnvCloud, e.Name, strings.Join(e.Valid, " "))
+	}
+	if e.FromConfig {
+		return fmt.Sprintf("unknown cloud %q in config.yaml, valid: %s", e.Name, strings.Join(e.Valid, " "))
 	}
 	return fmt.Sprintf("unknown cloud %q, valid: %s", e.Name, strings.Join(e.Valid, " "))
 }

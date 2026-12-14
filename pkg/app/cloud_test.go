@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,19 +31,25 @@ func mustResolveGCP(t *testing.T) cloudpkg.Resolved {
 }
 
 // stubCloudSeams pins the resolution seams and resets the active
-// cloud between tests; appState is package-global.
-func stubCloudSeams(t *testing.T, configured string) {
+// cloud between tests; appState is package-global. The config write
+// is stubbed by default so a switch test never touches the real
+// config file: tests that exercise persistence point the seam back
+// at the real function with a temp HOME.
+func stubCloudSeams(t *testing.T, configured string) *[]string {
 	t.Helper()
-	savedConfigured, savedEnv, savedGet := resolveConfiguredCloud, envCloud, cloudGet
+	savedConfigured, savedSave, savedEnv, savedGet := resolveConfiguredCloud, saveConfiguredCloud, envCloud, cloudGet
 	savedCloud := appState.Cloud
+	saved := []string{}
 	t.Cleanup(func() {
-		resolveConfiguredCloud, envCloud, cloudGet = savedConfigured, savedEnv, savedGet
+		resolveConfiguredCloud, saveConfiguredCloud, envCloud, cloudGet = savedConfigured, savedSave, savedEnv, savedGet
 		appState.Cloud = savedCloud
 	})
 	resolveConfiguredCloud = func() (string, error) { return configured, nil }
+	saveConfiguredCloud = func(name string) error { saved = append(saved, name); return nil }
 	envCloud = func() string { return "" }
 	cloudGet = cloudpkg.Get
 	appState.Cloud = ""
+	return &saved
 }
 
 func TestResolveActiveCloudPrecedence(t *testing.T) {
@@ -169,12 +176,15 @@ func TestSetViewGuardAllowsSharedKindOnNebius(t *testing.T) {
 func TestRunCloudCommandNoArgListsClouds(t *testing.T) {
 	a := newCloudTestApp(t)
 	stubCloudSeams(t, "nebius")
+	// A boot that resolved nebius from config fills the session cloud;
+	// the listing must trust that session value, not re-resolve.
+	appState.Cloud = cloudpkg.Nebius
 	a.runCloudCommand(nil)
 	text := a.status.GetText(false)
 	if !strings.Contains(text, "clouds:") {
 		t.Fatalf("status = %q, want cloud listing", text)
 	}
-	if !strings.Contains(text, "[nebius] from config") {
+	if !strings.Contains(text, "nebius (active, from config)") {
 		t.Errorf("listing must mark nebius active from config: %q", text)
 	}
 	if !strings.Contains(text, "gcp") {
@@ -196,7 +206,7 @@ func TestRunCloudCommandTooManyArgs(t *testing.T) {
 
 func TestSwitchCloudSuccessRebindsAndResets(t *testing.T) {
 	a := newCloudTestApp(t)
-	stubCloudSeams(t, "")
+	saved := stubCloudSeams(t, "")
 	oldCache := a.cache
 	var vmCalls int
 	listProjectVMs = func(string) ([]providers.VM, error) { vmCalls++; return nil, nil }
@@ -208,6 +218,12 @@ func TestSwitchCloudSuccessRebindsAndResets(t *testing.T) {
 
 	if appState.Cloud != cloudpkg.Nebius {
 		t.Fatalf("Cloud = %q, want nebius", appState.Cloud)
+	}
+	if !a.cloudSwitched {
+		t.Error("switch must mark the session switched")
+	}
+	if len(*saved) != 1 || (*saved)[0] != cloudpkg.Nebius {
+		t.Errorf("config writes = %v, want one nebius write", *saved)
 	}
 	if appState.ProjectID != "" || appState.Name != "" {
 		t.Errorf("project state must reset: %+v", appState)
@@ -232,7 +248,7 @@ func TestSwitchCloudSuccessRebindsAndResets(t *testing.T) {
 
 func TestSwitchCloudUnknownNameKeepsOldCloud(t *testing.T) {
 	a := newCloudTestApp(t)
-	stubCloudSeams(t, "")
+	saved := stubCloudSeams(t, "")
 	appState.Cloud = ""
 	oldCache := a.cache
 	a.switchCloud("azure")
@@ -241,6 +257,9 @@ func TestSwitchCloudUnknownNameKeepsOldCloud(t *testing.T) {
 	}
 	if a.cache != oldCache {
 		t.Error("cache must stay untouched on failure")
+	}
+	if len(*saved) != 0 {
+		t.Errorf("failed switch must not write config, got %v", *saved)
 	}
 	if !strings.Contains(a.status.GetText(false), "azure") {
 		t.Errorf("status must name the failed cloud: %q", a.status.GetText(false))
@@ -253,6 +272,53 @@ func TestSwitchCloudToSameCloudReopensFreshCache(t *testing.T) {
 	a.switchCloud(cloudpkg.GCP)
 	if appState.Cloud != cloudpkg.GCP {
 		t.Fatalf("Cloud = %q, want gcp", appState.Cloud)
+	}
+}
+
+func TestSwitchCloudPersistsToConfigFile(t *testing.T) {
+	a := newCloudTestApp(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	stubCloudSeams(t, "")
+	saveConfiguredCloud = providers.SaveConfiguredCloud
+	a.switchCloud(cloudpkg.Nebius)
+	data, err := os.ReadFile(filepath.Join(home, ".config", "lazycloud", "config.yaml"))
+	if err != nil {
+		t.Fatalf("reading config: %v", err)
+	}
+	if !strings.Contains(string(data), "cloud: nebius") {
+		t.Errorf("config = %q, want cloud: nebius", string(data))
+	}
+}
+
+func TestSwitchCloudSaveFailureKeepsSessionSwitch(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	saveConfiguredCloud = func(string) error { return fmt.Errorf("disk full") }
+	a.switchCloud(cloudpkg.Nebius)
+	if appState.Cloud != cloudpkg.Nebius {
+		t.Fatalf("save failure must keep the session switch, Cloud = %q", appState.Cloud)
+	}
+	text := a.status.GetText(false)
+	if !strings.Contains(text, "config not saved") || !strings.Contains(text, "disk full") {
+		t.Errorf("status = %q, want yellow not-saved notice with the error", text)
+	}
+	if !strings.Contains(text, "[yellow]") {
+		t.Errorf("status must be yellow, got %q", text)
+	}
+	if !a.statusShowing {
+		t.Error("save-failure notice must keep the status row open")
+	}
+}
+
+func TestListCloudsAfterSwitchShowsSessionSource(t *testing.T) {
+	a := newCloudTestApp(t)
+	stubCloudSeams(t, "")
+	a.switchCloud(cloudpkg.Nebius)
+	a.runCloudCommand(nil)
+	text := a.status.GetText(true)
+	if !strings.Contains(text, "nebius (active, from session)") {
+		t.Errorf("listing = %q, want nebius marked from session", text)
 	}
 }
 

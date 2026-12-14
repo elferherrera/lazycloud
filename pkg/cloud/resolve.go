@@ -42,8 +42,13 @@ func Resolve(flag, env, configured string) (Resolved, error) {
 	}
 	p, err := Get(name)
 	if err != nil {
-		if uc, ok := err.(*ErrUnknownCloud); ok && source == SourceEnv {
-			uc.FromEnv = true
+		if uc, ok := err.(*ErrUnknownCloud); ok {
+			if source == SourceEnv {
+				uc.FromEnv = true
+			}
+			if source == SourceConfig {
+				uc.FromConfig = true
+			}
 		}
 		return Resolved{}, err
 	}
