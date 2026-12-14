@@ -152,3 +152,18 @@ func DefaultCacheDir() (string, error) {
 	}
 	return filepath.Join(home, ".config", "lazycloud"), nil
 }
+
+// CacheFilePath derives the db path a provider's cache lives at from
+// the same registry suffix NewCache opens, so callers can name the
+// path without opening the db.
+func CacheFilePath(p Provider) (string, error) {
+	dir, err := DefaultCacheDir()
+	if err != nil {
+		return "", err
+	}
+	file := "cache.db"
+	if p.CacheFileSuffix != "" {
+		file = "cache-" + p.CacheFileSuffix + ".db"
+	}
+	return filepath.Join(dir, file), nil
+}

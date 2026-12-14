@@ -1,8 +1,6 @@
 package cloud
 
 import (
-	"path/filepath"
-
 	"github.com/elferherrera/lazycloud/pkg/providers"
 	"github.com/elferherrera/lazycloud/pkg/providers/nebius"
 )
@@ -47,10 +45,12 @@ func nebiusTableHeaders() map[string][]string {
 }
 
 // NewNebiusCache opens the Nebius cache db, next to the GCP one.
+// The path comes from CacheFilePath so the registry's suffix and the
+// opened db can never drift apart.
 func NewNebiusCache() (*providers.Cache, error) {
-	dir, err := DefaultCacheDir()
+	path, err := CacheFilePath(Provider{CacheFileSuffix: "nebius"})
 	if err != nil {
 		return nil, err
 	}
-	return providers.NewCacheAt(filepath.Join(dir, "cache-nebius.db"))
+	return providers.NewCacheAt(path)
 }
