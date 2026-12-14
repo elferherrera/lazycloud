@@ -27,7 +27,12 @@ import (
 
 func ListGcloudProjects() ([]providers.Project, error) {
 	ctx := context.Background()
-	client, err := resourcemanager.NewProjectsClient(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	client, err := resourcemanager.NewProjectsClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -78,8 +83,12 @@ func ResourceProjectName(resourceURL string) string {
 
 func ListProjectNetworks(projectID string) ([]providers.Network, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewNetworksRESTClient(ctx)
+	client, err := computev1.NewNetworksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +118,12 @@ func ListProjectNetworks(projectID string) ([]providers.Network, error) {
 
 func ListProjectPeerings(projectID string) ([]providers.NetworkPeering, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewNetworksRESTClient(ctx)
+	client, err := computev1.NewNetworksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -147,8 +160,12 @@ func ListProjectPeerings(projectID string) ([]providers.NetworkPeering, error) {
 
 func ListProjectSubnetworks(projectID string) ([]providers.Subnetwork, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewSubnetworksRESTClient(ctx)
+	client, err := computev1.NewSubnetworksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +223,12 @@ func routeNextHop(r *computepb.Route) (kind, hop string) {
 
 func ListProjectRoutes(projectID string) ([]providers.Route, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewRoutesRESTClient(ctx)
+	client, err := computev1.NewRoutesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -270,8 +291,12 @@ func firewallSource(f *computepb.Firewall) string {
 
 func ListProjectFirewallRules(projectID string) ([]providers.FirewallRule, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewFirewallsRESTClient(ctx)
+	client, err := computev1.NewFirewallsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +331,12 @@ func ListProjectFirewallRules(projectID string) ([]providers.FirewallRule, error
 func ListProjectServiceAccounts(projectID string) ([]providers.ServiceAccount, error) {
 	ctx := context.Background()
 
-	svc, err := iam.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := iam.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -343,8 +373,12 @@ func vmDisk(d *computepb.AttachedDisk) *providers.VMDisk {
 
 func ListProjectVMs(projectID string) ([]providers.VM, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewInstancesRESTClient(ctx)
+	client, err := computev1.NewInstancesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -440,8 +474,12 @@ func instanceToVM(projectID string, inst *computepb.Instance) providers.VM {
 
 func ListProjectDisks(projectID string) ([]providers.Disk, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewDisksRESTClient(ctx)
+	client, err := computev1.NewDisksRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -482,8 +520,12 @@ func ListProjectDisks(projectID string) ([]providers.Disk, error) {
 
 func ListProjectSnapshots(projectID string) ([]providers.Snapshot, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewSnapshotsRESTClient(ctx)
+	client, err := computev1.NewSnapshotsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +560,12 @@ func ListProjectSnapshots(projectID string) ([]providers.Snapshot, error) {
 func ListProjectBuckets(projectID string) ([]providers.Bucket, error) {
 	ctx := context.Background()
 
-	svc, err := storage.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := storage.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -593,14 +640,18 @@ func forwardingRuleFrom(projectID, region string, r *computepb.ForwardingRule) p
 
 func ListProjectForwardingRules(projectID string) ([]providers.ForwardingRule, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	globalClient, err := computev1.NewGlobalForwardingRulesRESTClient(ctx)
+	globalClient, err := computev1.NewGlobalForwardingRulesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer globalClient.Close()
 
-	regionalClient, err := computev1.NewForwardingRulesRESTClient(ctx)
+	regionalClient, err := computev1.NewForwardingRulesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -640,32 +691,36 @@ func ListProjectForwardingRules(projectID string) ([]providers.ForwardingRule, e
 
 func ListProjectTargetProxies(projectID string) ([]providers.TargetProxy, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	httpClient, err := computev1.NewTargetHttpProxiesRESTClient(ctx)
+	httpClient, err := computev1.NewTargetHttpProxiesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer httpClient.Close()
 
-	httpsClient, err := computev1.NewTargetHttpsProxiesRESTClient(ctx)
+	httpsClient, err := computev1.NewTargetHttpsProxiesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer httpsClient.Close()
 
-	tcpClient, err := computev1.NewTargetTcpProxiesRESTClient(ctx)
+	tcpClient, err := computev1.NewTargetTcpProxiesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer tcpClient.Close()
 
-	sslClient, err := computev1.NewTargetSslProxiesRESTClient(ctx)
+	sslClient, err := computev1.NewTargetSslProxiesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer sslClient.Close()
 
-	grpcClient, err := computev1.NewTargetGrpcProxiesRESTClient(ctx)
+	grpcClient, err := computev1.NewTargetGrpcProxiesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -732,8 +787,12 @@ func ListProjectTargetProxies(projectID string) ([]providers.TargetProxy, error)
 
 func ListProjectURLMaps(projectID string) ([]providers.URLMap, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewUrlMapsRESTClient(ctx)
+	client, err := computev1.NewUrlMapsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -783,8 +842,12 @@ func backendServiceFrom(projectID, region string, b *computepb.BackendService) p
 
 func ListProjectBackendServices(projectID string) ([]providers.BackendService, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewBackendServicesRESTClient(ctx)
+	client, err := computev1.NewBackendServicesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -825,7 +888,12 @@ func ListProjectBackendServices(projectID string) ([]providers.BackendService, e
 func ListProjectClusters(projectID string) ([]providers.Cluster, error) {
 	ctx := context.Background()
 
-	svc, err := container.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := container.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -864,8 +932,8 @@ type k8sOwnerReference struct {
 type k8sWorkload struct {
 	Kind     string `json:"kind"`
 	Metadata struct {
-		Namespace       string             `json:"namespace"`
-		Name            string             `json:"name"`
+		Namespace       string              `json:"namespace"`
+		Name            string              `json:"name"`
 		OwnerReferences []k8sOwnerReference `json:"ownerReferences"`
 	} `json:"metadata"`
 	Spec struct {
@@ -1107,7 +1175,12 @@ func parseClusterNodes(projectID, name string, items []k8sNode) []providers.Clus
 func ListProjectDNSZones(projectID string) ([]providers.DNSZone, error) {
 	ctx := context.Background()
 
-	svc, err := dns.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := dns.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1134,7 +1207,12 @@ func ListProjectDNSZones(projectID string) ([]providers.DNSZone, error) {
 func ListZoneDNSRecords(projectID, zone string) ([]providers.DNSRecord, error) {
 	ctx := context.Background()
 
-	svc, err := dns.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := dns.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1161,14 +1239,18 @@ func ListZoneDNSRecords(projectID, zone string) ([]providers.DNSRecord, error) {
 
 func ListProjectIPAddresses(projectID string) ([]providers.IPAddress, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	addressesClient, err := computev1.NewAddressesRESTClient(ctx)
+	addressesClient, err := computev1.NewAddressesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer addressesClient.Close()
 
-	globalClient, err := computev1.NewGlobalAddressesRESTClient(ctx)
+	globalClient, err := computev1.NewGlobalAddressesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1226,8 +1308,12 @@ func ListProjectIPAddresses(projectID string) ([]providers.IPAddress, error) {
 
 func ListProjectCloudRouters(projectID string) ([]providers.CloudRouter, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewRoutersRESTClient(ctx)
+	client, err := computev1.NewRoutersRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1280,8 +1366,12 @@ func ListProjectCloudRouters(projectID string) ([]providers.CloudRouter, error) 
 
 func ListProjectServiceAttachments(projectID string) ([]providers.ServiceAttachment, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewServiceAttachmentsRESTClient(ctx)
+	client, err := computev1.NewServiceAttachmentsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1326,20 +1416,24 @@ func ListProjectServiceAttachments(projectID string) ([]providers.ServiceAttachm
 
 func ListProjectVPNGateways(projectID string) ([]providers.VPNGateway, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	haClient, err := computev1.NewVpnGatewaysRESTClient(ctx)
+	haClient, err := computev1.NewVpnGatewaysRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer haClient.Close()
 
-	classicClient, err := computev1.NewTargetVpnGatewaysRESTClient(ctx)
+	classicClient, err := computev1.NewTargetVpnGatewaysRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer classicClient.Close()
 
-	tunnelsClient, err := computev1.NewVpnTunnelsRESTClient(ctx)
+	tunnelsClient, err := computev1.NewVpnTunnelsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1432,14 +1526,18 @@ func ListProjectVPNGateways(projectID string) ([]providers.VPNGateway, error) {
 
 func ListProjectInstanceGroups(projectID string) ([]providers.InstanceGroup, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	groupsClient, err := computev1.NewInstanceGroupsRESTClient(ctx)
+	groupsClient, err := computev1.NewInstanceGroupsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer groupsClient.Close()
 
-	managersClient, err := computev1.NewInstanceGroupManagersRESTClient(ctx)
+	managersClient, err := computev1.NewInstanceGroupManagersRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1558,8 +1656,13 @@ func instanceGroupMembers(it *computev1.InstanceWithNamedPortsIterator) ([]provi
 
 func ListInstanceGroupVMs(projectID, location, name string) ([]providers.InstanceGroupMember, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	if strings.Count(location, "-") > 1 {
-		client, err := computev1.NewInstanceGroupsRESTClient(ctx)
+		client, err := computev1.NewInstanceGroupsRESTClient(ctx, opts...)
 		if err != nil {
 			return nil, err
 		}
@@ -1570,7 +1673,7 @@ func ListInstanceGroupVMs(projectID, location, name string) ([]providers.Instanc
 			InstanceGroup: name,
 		}))
 	}
-	client, err := computev1.NewRegionInstanceGroupsRESTClient(ctx)
+	client, err := computev1.NewRegionInstanceGroupsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1584,8 +1687,12 @@ func ListInstanceGroupVMs(projectID, location, name string) ([]providers.Instanc
 
 func ListProjectReservations(projectID string) ([]providers.Reservation, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewReservationsRESTClient(ctx)
+	client, err := computev1.NewReservationsRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1634,8 +1741,12 @@ func imageSource(img *computepb.Image) string {
 
 func ListProjectImages(projectID string) ([]providers.Image, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewImagesRESTClient(ctx)
+	client, err := computev1.NewImagesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1669,8 +1780,12 @@ func ListProjectImages(projectID string) ([]providers.Image, error) {
 
 func ListProjectInstanceTemplates(projectID string) ([]providers.InstanceTemplate, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := computev1.NewInstanceTemplatesRESTClient(ctx)
+	client, err := computev1.NewInstanceTemplatesRESTClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1732,8 +1847,12 @@ func ListProjectInstanceTemplates(projectID string) ([]providers.InstanceTemplat
 
 func ListProjectIAMPolicy(projectID string) ([]providers.IAMBinding, error) {
 	ctx := context.Background()
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	client, err := resourcemanager.NewProjectsClient(ctx)
+	client, err := resourcemanager.NewProjectsClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1768,7 +1887,12 @@ func ListProjectIAMPolicy(projectID string) ([]providers.IAMBinding, error) {
 func ListProjectCustomRoles(projectID string) ([]providers.CustomRole, error) {
 	ctx := context.Background()
 
-	svc, err := iam.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := iam.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1797,7 +1921,12 @@ func ListProjectCustomRoles(projectID string) ([]providers.CustomRole, error) {
 func ListBucketIAMPolicy(projectID, bucket string) ([]providers.BucketIAMBinding, error) {
 	ctx := context.Background()
 
-	svc, err := storage.NewService(ctx)
+	opts, err := ClientOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	svc, err := storage.NewService(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
