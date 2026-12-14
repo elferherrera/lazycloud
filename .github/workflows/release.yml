@@ -47,7 +47,7 @@ jobs:
         run: |
           IFS='/' read -r goos goarch <<< "${{ matrix.target }}"
           mise exec -- env CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch \
-            go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" .
+            go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" ./cmd/lazycloud
 
       - name: Verify release version
         run: |

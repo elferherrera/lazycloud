@@ -52,3 +52,21 @@ func TestMainFunctionE2E(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 }
+
+// TestCmdLazycloudBuilds locks the canonical entrypoint: the module
+// must keep building cmd/lazycloud, the package release and mise target
+// today. A regression here breaks the published build path before any
+// test run does.
+func TestCmdLazycloudBuilds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the package, skipped in -short mode")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatalf("go not on PATH: %v", err)
+	}
+	build := exec.Command(goBin, "build", "-o", filepath.Join(t.TempDir(), "lazycloud-cmd"), "./cmd/lazycloud")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build ./cmd/lazycloud failed: %v\n%s", err, out)
+	}
+}

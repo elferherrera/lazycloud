@@ -49,14 +49,16 @@ mise reads the required Go version from `go.mod`, so no manual toolchain setup i
 
 | Command | Description |
 |---|---|
-| `mise run` | Run the TUI locally (`go run .`) |
-| `mise run build` | Build the binary to `./lazycloud` |
+| `mise run` | Run the TUI locally (`go run ./cmd/lazycloud`) |
+| `mise run build` | Build the binary to `./lazycloud` (`go build ./cmd/lazycloud`) |
 | `mise run install` | Install the binary to `GOBIN` (on `PATH`) |
 | `mise run test` | Run the tests (`go test ./...`) |
 | `mise run vet` | Run `go vet ./...` |
 | `mise run check` | Run `vet` and `test` |
 
 Run `mise tasks` to list all tasks.
+
+The canonical entrypoint is `cmd/lazycloud/main.go`, a thin adapter over `pkg/cli.RunEntry`; the module root keeps an identical shim so `go build .` and `go install github.com/elferherrera/lazycloud@latest` keep working. Both `go install github.com/elferherrera/lazycloud@latest` and `go install github.com/elferherrera/lazycloud/cmd/lazycloud@latest` work. New code belongs in `pkg/`, never in either main.
 
 ## Configuration files
 

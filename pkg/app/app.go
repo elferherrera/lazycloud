@@ -19,11 +19,11 @@ import (
 )
 
 type app struct {
-	tapp                 *tview.Application
+	tapp *tview.Application
 	// cloudFlag holds the --cloud value Run received, so :cloud can
 	// report the flag as the active source and honor it if the user
 	// re-resolves.
-	cloudFlag            string
+	cloudFlag string
 	// cloudSwitched records that a :cloud switch ran this session, so
 	// the listing names the session instead of the boot resolution.
 	cloudSwitched        bool
