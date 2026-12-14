@@ -72,7 +72,7 @@ func TestBootAppFailsWithUnwritableCacheDir(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bootApp(); err == nil || !strings.Contains(err.Error(), "opening cache") {
+	if _, _, err := bootApp(mustResolveGCP(t)); err == nil || !strings.Contains(err.Error(), "opening cache") {
 		t.Fatalf("bootApp() error = %v, want cache open failure", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestBootAppFailsWhenSeedingHitsReadonlyDB(t *testing.T) {
 	if err := os.Chmod(dbPath, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bootApp(); err == nil || !strings.Contains(err.Error(), "seeding view updates") {
+	if _, _, err := bootApp(mustResolveGCP(t)); err == nil || !strings.Contains(err.Error(), "seeding view updates") {
 		t.Fatalf("bootApp() error = %v, want seeding failure", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestBootAppFailsWithBrokenConfig(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("theme: [broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bootApp(); err == nil || !strings.Contains(err.Error(), "loading config") {
+	if _, _, err := bootApp(mustResolveGCP(t)); err == nil || !strings.Contains(err.Error(), "loading config") {
 		t.Fatalf("bootApp() error = %v, want config failure", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestBootAppFailsWithBrokenLastProject(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "last_project.json"), []byte("{bad"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bootApp(); err == nil || !strings.Contains(err.Error(), "loading last project") {
+	if _, _, err := bootApp(mustResolveGCP(t)); err == nil || !strings.Contains(err.Error(), "loading last project") {
 		t.Fatalf("bootApp() error = %v, want last project failure", err)
 	}
 }

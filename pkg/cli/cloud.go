@@ -16,6 +16,7 @@ import (
 type cloudInfo struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
+	Source string `json:"source,omitempty"`
 	Cache  string `json:"cache"`
 }
 
@@ -53,7 +54,7 @@ func runCloud(args []string, stdout, stderr io.Writer, d deps) int {
 // registered cloud, names sorted. The cache path comes from the
 // registry, so the listed path is the db the invocation would open.
 func cloudList(stdout, stderr io.Writer, d deps) int {
-	active, err := d.resolveCloud()
+	resolved, err := d.resolveCloud()
 	if err != nil {
 		return failErr(stderr, "resolving cloud: %v", err)
 	}
@@ -69,7 +70,11 @@ func cloudList(stdout, stderr io.Writer, d deps) int {
 		if err != nil {
 			return failErr(stderr, "resolving cache path: %v", err)
 		}
-		infos = append(infos, cloudInfo{Name: name, Active: name == active.Name, Cache: cachePath})
+		info := cloudInfo{Name: name, Active: name == resolved.Provider.Name, Cache: cachePath}
+		if info.Active {
+			info.Source = string(resolved.Source)
+		}
+		infos = append(infos, info)
 	}
 	encoded, err := json.Marshal(infos)
 	if err != nil {
@@ -112,12 +117,25 @@ func wireCloudDeps(d deps) deps {
 	return d
 }
 
+// CloudFlag extracts the --cloud value for the TUI path. It reuses
+// splitCloudFlag's parsing but never errors: the TUI resolves through
+// the registry and reports bad names itself, and a missing value
+// pair simply leaves the flag unset so the boot chain can fall back
+// to env, config, and the gcp default.
+func CloudFlag(args []string) string {
+	name, _, err := splitCloudFlag(args, "")
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
 // defaultResolveCloud reads the env value and the configured value and
 // defers to the registry: flag beats env beats config beats gcp.
-func defaultResolveCloud() (cloudProviders.Provider, error) {
+func defaultResolveCloud() (cloudProviders.Resolved, error) {
 	configured, err := providers.LoadConfiguredCloud()
 	if err != nil {
-		return cloudProviders.Provider{}, err
+		return cloudProviders.Resolved{}, err
 	}
 	return cloudProviders.Resolve("", cloudProviders.FromEnv(), configured)
 }

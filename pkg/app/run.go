@@ -10,6 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
+	"github.com/elferherrera/lazycloud/pkg/cloud"
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
 
@@ -25,7 +26,18 @@ func checkNestedExecution() error {
 var newTApp = tview.NewApplication
 
 func Run() error {
+	return RunWithCloud("")
+}
+
+// RunWithCloud boots the TUI with a --cloud flag value folded into the
+// resolution chain: flag beats LAZYCLOUD_CLOUD beats config beats gcp.
+// A bad flag or env name fails boot with a message naming its source.
+func RunWithCloud(cloudFlag string) error {
 	if err := checkNestedExecution(); err != nil {
+		return err
+	}
+	resolved, err := resolveActiveCloud(cloudFlag)
+	if err != nil {
 		return err
 	}
 	tview.Borders.HorizontalFocus = tview.Borders.Horizontal
@@ -37,12 +49,14 @@ func Run() error {
 
 	appState.CmdMode = modeCmd
 	appState.ViewKind = viewProjects
+	appState.Cloud = resolved.Provider.Name
 
-	a, cleanup, err := bootApp()
+	a, cleanup, err := bootApp(resolved)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
+	a.cloudFlag = cloudFlag
 
 	// Signals that kill the process by default (terminal close, kill, pane
 	// destroy) skip tcell's teardown, leaving the terminal in raw mode with
@@ -69,12 +83,17 @@ func stopOnSignal(tapp *tview.Application) {
 	}()
 }
 
-// bootApp builds the app: cache, logger, config, widgets and layout. The
-// returned cleanup closes the cache and log; the caller runs it after the UI
-// loop ends. Split from Run so tests can boot the same app and drive the
-// loop against a simulation screen.
-func bootApp() (*app, func(), error) {
-	cache, err := providers.NewCache()
+// bootApp builds the app: cache, logger, config, widgets and layout.
+// The cloud is already resolved when it runs, so the cache and the
+// fetcher seams come from the same provider entry and never mix. The
+// returned cleanup closes the cache and log; the caller runs it after
+// the UI loop ends. Split from Run so tests can boot the same app and
+// drive the loop against a simulation screen.
+func bootApp(resolved cloud.Resolved) (*app, func(), error) {
+	if resolved.Provider.NewCache == nil {
+		return nil, nil, fmt.Errorf("cloud %s has no cache", resolved.Provider.Name)
+	}
+	cache, err := resolved.Provider.NewCache()
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening cache: %w", err)
 	}
@@ -82,6 +101,7 @@ func bootApp() (*app, func(), error) {
 		cache.Close()
 		return nil, nil, fmt.Errorf("seeding view updates: %w", err)
 	}
+	bindCloudSeams(resolved.Provider)
 
 	logger, err := providers.NewLogger()
 	if err != nil {

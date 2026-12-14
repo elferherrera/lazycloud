@@ -14,13 +14,14 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.Args, os.Stdout, os.Stderr, version, app.Run))
+	os.Exit(run(os.Args, os.Stdout, os.Stderr, version, app.RunWithCloud))
 }
 
 // run is the testable core of main: it dispatches non-TUI invocations
-// and starts the TUI through startTUI, returning the process exit code.
-// main stays a three-line adapter over it.
-func run(args []string, stdout, stderr io.Writer, version string, startTUI func() error) int {
+// and starts the TUI through startTUI, passing the --cloud flag so the
+// TUI resolves the same cloud the CLI would. main stays a three-line
+// adapter over it.
+func run(args []string, stdout, stderr io.Writer, version string, startTUI func(string) error) int {
 	result := cli.Run(args, version)
 	cli.Print(result, stdout)
 	if result.Handled {
@@ -29,7 +30,7 @@ func run(args []string, stdout, stderr io.Writer, version string, startTUI func(
 	if code := cli.Execute(args, stdout, stderr); code != cli.NotHandled {
 		return code
 	}
-	if err := startTUI(); err != nil {
+	if err := startTUI(cli.CloudFlag(args)); err != nil {
 		fmt.Fprintln(stderr, "error running application:", err)
 		return 1
 	}

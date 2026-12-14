@@ -6,42 +6,54 @@ import (
 )
 
 func TestResolveDefaultIsGCP(t *testing.T) {
-	p, err := Resolve("", "", "")
+	r, err := Resolve("", "", "")
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if p.Name != GCP {
-		t.Fatalf("Resolve() name = %q, want %q", p.Name, GCP)
+	if r.Provider.Name != GCP {
+		t.Fatalf("Resolve() name = %q, want %q", r.Provider.Name, GCP)
+	}
+	if r.Source != SourceDefault {
+		t.Fatalf("Resolve() source = %q, want %q", r.Source, SourceDefault)
 	}
 }
 
 func TestResolveFlagWins(t *testing.T) {
-	p, err := Resolve(GCP, Nebius, Nebius)
+	r, err := Resolve(GCP, Nebius, Nebius)
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if p.Name != GCP {
-		t.Fatalf("flag must win: name = %q", p.Name)
+	if r.Provider.Name != GCP {
+		t.Fatalf("flag must win: name = %q", r.Provider.Name)
+	}
+	if r.Source != SourceFlag {
+		t.Fatalf("Resolve() source = %q, want %q", r.Source, SourceFlag)
 	}
 }
 
 func TestResolveEnvBeatsConfig(t *testing.T) {
-	p, err := Resolve("", Nebius, GCP)
+	r, err := Resolve("", Nebius, GCP)
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if p.Name != Nebius {
-		t.Fatalf("env must beat config: name = %q", p.Name)
+	if r.Provider.Name != Nebius {
+		t.Fatalf("env must beat config: name = %q", r.Provider.Name)
+	}
+	if r.Source != SourceEnv {
+		t.Fatalf("Resolve() source = %q, want %q", r.Source, SourceEnv)
 	}
 }
 
 func TestResolveConfigBeatsDefault(t *testing.T) {
-	p, err := Resolve("", "", Nebius)
+	r, err := Resolve("", "", Nebius)
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if p.Name != Nebius {
-		t.Fatalf("config must beat default: name = %q", p.Name)
+	if r.Provider.Name != Nebius {
+		t.Fatalf("config must beat default: name = %q", r.Provider.Name)
+	}
+	if r.Source != SourceConfig {
+		t.Fatalf("Resolve() source = %q, want %q", r.Source, SourceConfig)
 	}
 }
 

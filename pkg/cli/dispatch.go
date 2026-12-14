@@ -63,7 +63,7 @@ type deps struct {
 	installSkill func(base, name, content string) (string, error)
 	// resolveCloud names the cloud a `cloud` invocation reports as
 	// active; the default reads env plus config through the registry.
-	resolveCloud func() (cloudProviders.Provider, error)
+	resolveCloud func() (cloudProviders.Resolved, error)
 	// saveConfiguredCloud persists the cloud key to config.yaml;
 	// `cloud use` goes through it, tests inject a fake.
 	saveConfiguredCloud func(name string) error

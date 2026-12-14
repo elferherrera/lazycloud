@@ -19,8 +19,8 @@ func cloudTestDeps(t *testing.T) (deps, *bytes.Buffer, *bytes.Buffer) {
 	t.Setenv("LAZYCLOUD_CLOUD", "")
 	t.Setenv("HOME", t.TempDir())
 	d, stdout, stderr := testDeps(t, Fetchers{})
-	d.resolveCloud = func() (cloudreg.Provider, error) {
-		return cloudreg.Get(cloudreg.GCP)
+	d.resolveCloud = func() (cloudreg.Resolved, error) {
+		return cloudreg.Resolve("", "", "")
 	}
 	var saved []string
 	d.saveConfiguredCloud = func(name string) error {
@@ -79,8 +79,8 @@ func TestExecuteCloudListSameAsBare(t *testing.T) {
 
 func TestExecuteCloudActiveFollowsResolve(t *testing.T) {
 	d, stdout, stderr := cloudTestDeps(t)
-	d.resolveCloud = func() (cloudreg.Provider, error) {
-		return cloudreg.Get(cloudreg.Nebius)
+	d.resolveCloud = func() (cloudreg.Resolved, error) {
+		return cloudreg.Resolve(cloudreg.Nebius, "", "")
 	}
 	if code := ExecuteDeps([]string{"lazycloud", "cloud"}, stdout, stderr, d); code != exitOK {
 		t.Fatalf("exit = %d; stderr: %s", code, stderr.String())
@@ -99,8 +99,8 @@ func TestExecuteCloudActiveFollowsResolve(t *testing.T) {
 
 func TestExecuteCloudListResolveError(t *testing.T) {
 	d, _, stderr := cloudTestDeps(t)
-	d.resolveCloud = func() (cloudreg.Provider, error) {
-		return cloudreg.Provider{}, errors.New("config unreadable")
+	d.resolveCloud = func() (cloudreg.Resolved, error) {
+		return cloudreg.Resolved{}, errors.New("config unreadable")
 	}
 	if code := ExecuteDeps([]string{"lazycloud", "cloud"}, new(bytes.Buffer), stderr, d); code != exitError {
 		t.Fatalf("exit = %d, want 3", code)
@@ -135,7 +135,7 @@ func TestExecuteCloudUseRealConfigWritesKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	d, stdout, stderr := testDeps(t, Fetchers{})
-	d.resolveCloud = func() (cloudreg.Provider, error) { return cloudreg.Get(cloudreg.GCP) }
+	d.resolveCloud = func() (cloudreg.Resolved, error) { return cloudreg.Resolve("", "", "") }
 	if code := ExecuteDeps([]string{"lazycloud", "cloud", "use", cloudreg.Nebius}, stdout, stderr, d); code != exitOK {
 		t.Fatalf("exit = %d; stderr: %s", code, stderr.String())
 	}
@@ -266,7 +266,10 @@ func TestDefaultResolveCloudConfigBeatsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("defaultResolveCloud: %v", err)
 	}
-	if p.Name != cloudreg.Nebius {
-		t.Fatalf("resolved = %q, want nebius", p.Name)
+	if p.Provider.Name != cloudreg.Nebius {
+		t.Fatalf("resolved = %q, want nebius", p.Provider.Name)
+	}
+	if p.Source != cloudreg.SourceConfig {
+		t.Fatalf("source = %q, want config", p.Source)
 	}
 }

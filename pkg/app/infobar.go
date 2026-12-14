@@ -200,6 +200,7 @@ var infobarCommandDescs = map[string]string{
 	"peering":                 "show VPC peerings",
 	"psc":                     "show private service connect",
 	"private-service-connect": "show private service connect",
+	"cloud":                   "list clouds or switch the active cloud",
 }
 
 // infobarCommands caches the suggestion list built once at startup: building

@@ -21,6 +21,7 @@ var commands = map[string]commandFunc{
 	"write":  runWriteCommand,
 	"search": func(a *app, _ []string) { a.openSearch() },
 	"graph":  func(a *app, args []string) { a.showRelationsGraph(graphMode(args)) },
+	"cloud":  func(a *app, args []string) { a.runCloudCommand(args) },
 }
 
 // graphMode reads the :graph argument: "full" widens the walk, every

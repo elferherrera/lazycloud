@@ -10,7 +10,7 @@ import (
 func TestRunVersionFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	tuiStarted := false
-	startTUI := func() error { tuiStarted = true; return nil }
+	startTUI := func(string) error { tuiStarted = true; return nil }
 
 	code := run([]string{"lazycloud", "--version"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -31,7 +31,7 @@ func TestRunVersionFlag(t *testing.T) {
 func TestRunVersionFlagIgnoresExtraArgs(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	started := false
-	startTUI := func() error { started = true; return nil }
+	startTUI := func(string) error { started = true; return nil }
 
 	code := run([]string{"lazycloud", "--version", "extra"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -49,7 +49,7 @@ func TestRunVersionFlagIgnoresExtraArgs(t *testing.T) {
 func TestRunHelpFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	tuiStarted := false
-	startTUI := func() error { tuiStarted = true; return nil }
+	startTUI := func(string) error { tuiStarted = true; return nil }
 
 	code := run([]string{"lazycloud", "--help"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -72,7 +72,7 @@ func TestRunHelpFlag(t *testing.T) {
 func TestRunDefaultStartsTUI(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	started := false
-	startTUI := func() error { started = true; return nil }
+	startTUI := func(string) error { started = true; return nil }
 
 	code := run([]string{"lazycloud"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -90,7 +90,7 @@ func TestRunDefaultStartsTUI(t *testing.T) {
 func TestRunUnknownArgStartsTUI(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	started := false
-	startTUI := func() error { started = true; return nil }
+	startTUI := func(string) error { started = true; return nil }
 
 	code := run([]string{"lazycloud", "not-a-flag"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -104,7 +104,7 @@ func TestRunUnknownArgStartsTUI(t *testing.T) {
 
 func TestRunTUIErrorReportsAndExitsOne(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	startTUI := func() error { return errors.New("open /dev/tty: device not configured") }
+	startTUI := func(string) error { return errors.New("open /dev/tty: device not configured") }
 
 	code := run([]string{"lazycloud"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -126,7 +126,7 @@ func TestRunVersionAtSecondPositionOnly(t *testing.T) {
 	// the list command instead of falling through to the TUI.
 	var stdout, stderr bytes.Buffer
 	started := false
-	startTUI := func() error { started = true; return nil }
+	startTUI := func(string) error { started = true; return nil }
 
 	code := run([]string{"lazycloud", "list", "--version"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -146,7 +146,7 @@ func TestRunVersionAtSecondPositionOnly(t *testing.T) {
 // tag value.
 func TestRunDevVersionDefault(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	startTUI := func() error { return nil }
+	startTUI := func(string) error { return nil }
 
 	code := run([]string{"lazycloud", "--version"}, &stdout, &stderr, "dev", startTUI)
 
@@ -163,7 +163,7 @@ func TestRunResourcesCommandHandled(t *testing.T) {
 	// reaches the process; the TUI never starts.
 	var stdout, stderr bytes.Buffer
 	started := false
-	startTUI := func() error { started = true; return nil }
+	startTUI := func(string) error { started = true; return nil }
 
 	code := run([]string{"lazycloud", "resources"}, &stdout, &stderr, "v1.2.3", startTUI)
 
@@ -182,7 +182,7 @@ func TestRunListExitCodePropagates(t *testing.T) {
 	// Exit codes must reach the process untouched: agents depend on
 	// 1/2/3 meaning usage/not-found/infra.
 	var stdout, stderr bytes.Buffer
-	startTUI := func() error { return nil }
+	startTUI := func(string) error { return nil }
 
 	code := run([]string{"lazycloud", "list", "dragons"}, &stdout, &stderr, "v1.2.3", startTUI)
 
