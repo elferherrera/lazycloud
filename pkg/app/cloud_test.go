@@ -107,6 +107,10 @@ func TestResolveActiveCloudConfigReadErrorFails(t *testing.T) {
 }
 
 func TestCloudSupportedMatrix(t *testing.T) {
+	// appState is package-global, so a leftover nebius here would make
+	// every later test that touches a view see a gcp-only guard.
+	savedCloud := appState.Cloud
+	t.Cleanup(func() { appState.Cloud = savedCloud })
 	gcpOnly := []viewKind{
 		viewPeerings, viewRoutes, viewFirewalls, viewLBs, viewNodePools,
 		viewWorkloads, viewDNSZones, viewDNSRecords, viewCloudRouters,
@@ -573,6 +577,8 @@ func TestBindCloudSeamsBindsRegistryFetchers(t *testing.T) {
 }
 
 func TestSummaryShowsActiveCloud(t *testing.T) {
+	savedCloud := appState.Cloud
+	t.Cleanup(func() { appState.Cloud = savedCloud })
 	appState.Cloud = cloudpkg.Nebius
 	tv := newSummaryPanel()
 	renderSummary(tv)
@@ -584,6 +590,10 @@ func TestSummaryShowsActiveCloud(t *testing.T) {
 func TestBootAppOpensConfiguredCloudCache(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	// bootApp sets the active cloud; restore it so later tests in this
+	// package do not inherit a nebius guard.
+	savedCloud := appState.Cloud
+	t.Cleanup(func() { appState.Cloud = savedCloud })
 	resolved, err := cloudpkg.Resolve(cloudpkg.Nebius, "", "")
 	if err != nil {
 		t.Fatal(err)

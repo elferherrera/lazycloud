@@ -49,7 +49,6 @@ func RunWithCloud(cloudFlag string) error {
 
 	appState.CmdMode = modeCmd
 	appState.ViewKind = viewProjects
-	appState.Cloud = resolved.Provider.Name
 
 	a, cleanup, err := bootApp(resolved)
 	if err != nil {
@@ -102,6 +101,9 @@ func bootApp(resolved cloud.Resolved) (*app, func(), error) {
 		return nil, nil, fmt.Errorf("seeding view updates: %w", err)
 	}
 	bindCloudSeams(resolved.Provider)
+	// The active cloud belongs to the boot, not the caller: tests boot
+	// directly and every view guard reads appState.Cloud.
+	appState.Cloud = resolved.Provider.Name
 
 	logger, err := providers.NewLogger()
 	if err != nil {

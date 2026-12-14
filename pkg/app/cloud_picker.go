@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -67,15 +68,31 @@ func (a *app) cloudPickerRows() ([]cloudPickerRow, error) {
 		if err != nil {
 			return nil, err
 		}
-		row.cache = path
+		row.cache = cachePathLabel(path)
 		rows = append(rows, row)
 	}
 	return rows, nil
 }
 
-// cloudPickerWidth sizes the overlay to the widest line, the same
-// measure-on-content approach as the pod picker, with padding for the
-// border and the centeredOverlay margins.
+// cachePathLabel shortens the cache db path for display. The absolute
+// path is three quarters of the overlay width and pushes the list into
+// horizontal scrolling, while the directory is the same for every
+// cloud, so only the home prefix is folded.
+func cachePathLabel(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if strings.HasPrefix(path, home+string(os.PathSeparator)) {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
+}
+
+// cloudPickerWidth sizes the overlay to the widest row, hint included.
+// Rows carry the folded cache path, so this measures what is drawn
+// rather than an absolute path that would push the panel past the
+// terminal edge.
 func cloudPickerWidth(rows []cloudPickerRow, hint string) int {
 	width := utf8.RuneCountInString(hint)
 	for _, row := range rows {
@@ -111,7 +128,9 @@ func (a *app) openCloudPicker() {
 		active = cloud.GCP
 	}
 	names := make([]string, len(rows))
-	list := tview.NewList().ShowSecondaryText(true)
+	// Wrap stays off: a picker with two rows that wraps makes down and
+	// up look like the selection never moved.
+	list := tview.NewList().ShowSecondaryText(true).SetWrapAround(false)
 	list.SetBorder(true).SetTitle(" clouds ")
 	a.cloudList = list
 	for i, row := range rows {
