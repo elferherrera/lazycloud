@@ -192,7 +192,7 @@ func (a *app) writeSearchResults(name string) {
 	case ".json", ".yaml", ".yml":
 	default:
 		if ext == ".csv" {
-			a.statusText("[red]write: csv is not supported for global search results (Ctrl-F open), want .json or .yaml[-]")
+			a.statusText("[red]write: csv is not supported for global search results (Ctrl-S open), want .json or .yaml[-]")
 		} else {
 			a.statusText(fmt.Sprintf("[red]write: unsupported extension %q, want .json or .yaml for global search results[-]", ext))
 		}
