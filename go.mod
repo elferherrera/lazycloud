@@ -7,7 +7,7 @@ require (
 	cloud.google.com/go/compute v1.72.0
 	cloud.google.com/go/iam v1.12.0
 	cloud.google.com/go/resourcemanager v1.17.0
-	github.com/alecuba16/mmaid-go v0.6.2-fix
+	github.com/aaronsb/mmaid-go v0.7.0
 	github.com/gdamore/tcell/v2 v2.8.1
 	github.com/nebius/gosdk v0.2.87
 	github.com/rivo/tview v0.42.0
