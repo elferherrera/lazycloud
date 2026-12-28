@@ -69,6 +69,13 @@ type deps struct {
 	saveConfiguredCloud func(name string) error
 	// envCloud reads LAZYCLOUD_CLOUD for the `cloud use` warning.
 	envCloud func() string
+	// version is the build version the mcp server reports in its
+	// handshake.
+	version string
+	// mcpStreams supplies the stdio pair the mcp server serves over;
+	// the default is the process's own stdin and stdout, tests inject
+	// pipes.
+	mcpStreams func() (io.ReadCloser, io.WriteCloser)
 }
 
 func defaultDeps() deps {
@@ -77,6 +84,7 @@ func defaultDeps() deps {
 		openCache:  providers.NewCache,
 		fetchers:   p.Fetchers,
 		envProject: func() string { return os.Getenv("LAZYCLOUD_PROJECT") },
+		mcpStreams: func() (io.ReadCloser, io.WriteCloser) { return os.Stdin, os.Stdout },
 		saveViewUpdate: func(cache *providers.Cache, view, projectID string) error {
 			return cache.SaveViewUpdate(view, projectID)
 		},
@@ -92,8 +100,8 @@ func defaultDeps() deps {
 // registry: cache and fetchers come from the same Provider entry, so
 // an invocation never mixes one cloud's cache with another's
 // fetchers. The valid names and the default live in the registry,
-// not here.
-func defaultDepsForCloud(cloudName string) (deps, error) {
+// not here. The build version rides along for the mcp server.
+func defaultDepsForCloud(cloudName, version string) (deps, error) {
 	p, err := cloudProviders.Get(cloudName)
 	if err != nil {
 		return deps{}, err
@@ -101,6 +109,7 @@ func defaultDepsForCloud(cloudName string) (deps, error) {
 	d := defaultDeps()
 	d.fetchers = p.Fetchers
 	d.tableHeaders = p.TableHeaders
+	d.version = version
 	if p.NewCache != nil {
 		d.openCache = p.NewCache
 	}
@@ -112,7 +121,8 @@ func defaultDepsForCloud(cloudName string) (deps, error) {
 // stdout, one diagnostic line to stderr on failure. NotHandled means
 // the invocation is not a CLI command and main starts the TUI.
 // LAZYCLOUD_CLOUD and --cloud are only consulted for CLI commands,
-// so a bad env value never blocks the TUI.
+// so a bad env value never blocks the TUI. The build version is only
+// reported onward (the mcp handshake).
 //
 // Grammar:
 //
@@ -120,10 +130,11 @@ func defaultDepsForCloud(cloudName string) (deps, error) {
 //	lazycloud projects [flags]
 //	lazycloud list <resource> [--cloud <name>] [--project ID] [--refresh] [--json|--yaml|--ndjson|--table]
 //	lazycloud get <resource> <selector> [flags]
+//	lazycloud mcp
 //
 // LAZYCLOUD_CLOUD fills --cloud when the flag is absent; the default
 // cloud and the valid names come from the pkg/cloud registry.
-func Execute(args []string, stdout, stderr io.Writer) int {
+func Execute(args []string, stdout, stderr io.Writer, version string) int {
 	if isCLICommand(args) {
 		envCloud := cloudProviders.FromEnv()
 		cloudName, rest, err := splitCloudFlag(args, envCloud)
@@ -131,7 +142,7 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "usage error: %v\n", err)
 			return exitUsage
 		}
-		d, err := defaultDepsForCloud(cloudName)
+		d, err := defaultDepsForCloud(cloudName, version)
 		if err != nil {
 			// An unknown cloud matching the env value came from the
 			// env (the flag is stripped from rest by now), so the
@@ -157,7 +168,7 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 func isCLICommand(args []string) bool {
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
-		case "resources", "projects", "list", "get", "skill", "cloud":
+		case "resources", "projects", "list", "get", "skill", "cloud", "mcp":
 			return true
 		case "--cloud":
 			i++
@@ -216,6 +227,8 @@ func ExecuteDeps(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSkill(args, stdout, stderr, d)
 	case "cloud":
 		return runCloud(args, stdout, stderr, wireCloudDeps(d))
+	case "mcp":
+		return runMCP(args, stderr, d)
 	}
 	return NotHandled
 }
@@ -320,27 +333,12 @@ func runList(noun string, def resourceDef, opts Options, cache *providers.Cache,
 		return usageErr(stderr, "%s is global, --project does not apply", noun)
 	}
 	if opts.Refresh {
-		targets, err := refreshTargets(def, opts.Project, cache)
-		if err != nil {
+		if err := refreshIfNeeded(def, opts.Project, cache, stderr, saveViewUpdate); err != nil {
 			if errors.Is(err, errNoProjectsCached) {
 				return failNotFound(stderr, "%s", err)
 			}
 			return failErr(stderr, "refresh: %v", err)
 		}
-		var errs []error
-		for _, target := range targets {
-			if err := def.refresh(cache, target); err != nil {
-				if target == "" {
-					errs = append(errs, err)
-				} else {
-					errs = append(errs, fmt.Errorf("%s: %w", target, err))
-				}
-			}
-		}
-		if err := errors.Join(errs...); err != nil {
-			return failErr(stderr, "refresh: %v", err)
-		}
-		recordRefreshed(def, targets, cache, stderr, saveViewUpdate)
 	}
 	items, err := listItems(def, opts.Project, cache)
 	if err != nil {
@@ -359,6 +357,33 @@ func runList(noun string, def resourceDef, opts Options, cache *providers.Cache,
 		return failErr(stderr, "rendering: %v", err)
 	}
 	return exitOK
+}
+
+// refreshIfNeeded performs the refresh phase shared by the CLI list
+// flow and the MCP list tools: resolve the project targets, fetch
+// each, and record the view updates so the TUI's staleness tracking
+// stays honest. Fetch failures are returned joined per target; the
+// caller decides how to report them.
+func refreshIfNeeded(def resourceDef, projectID string, cache *providers.Cache, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) error {
+	targets, err := refreshTargets(def, projectID, cache)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, target := range targets {
+		if err := def.refresh(cache, target); err != nil {
+			if target == "" {
+				errs = append(errs, err)
+			} else {
+				errs = append(errs, fmt.Errorf("%s: %w", target, err))
+			}
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	recordRefreshed(def, targets, cache, stderr, saveViewUpdate)
+	return nil
 }
 
 // refreshTargets lists the project scopes a refresh must cover: the

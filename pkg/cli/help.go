@@ -28,6 +28,7 @@ Usage:
                                             show one resource by selector
   lazycloud cloud [list]                    list clouds, active marked
   lazycloud cloud use <name>                persist the active cloud
+  lazycloud mcp                             serve the resources as MCP tools over stdio
 
 Flags:
   --cloud <name>     pick the cloud for this invocation (default: LAZYCLOUD_CLOUD, else config, else gcp)

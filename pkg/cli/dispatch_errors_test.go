@@ -35,7 +35,7 @@ func closedCacheDeps(t *testing.T, fetchers Fetchers) (deps, *bytes.Buffer, *byt
 
 func TestExecuteViaProductionEntry(t *testing.T) {
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	if code := Execute([]string{"lazycloud", "resources"}, stdout, stderr); code != exitOK {
+	if code := Execute([]string{"lazycloud", "resources"}, stdout, stderr, "test"); code != exitOK {
 		t.Fatalf("Execute exit = %d, want 0", code)
 	}
 	if !strings.Contains(stdout.String(), "projects") {

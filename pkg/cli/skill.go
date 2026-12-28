@@ -160,6 +160,12 @@ The networks noun lists VPCs and subnets together; the kind column (vpc, subnet)
 - Network layout: list networks --project <id>, vpc and subnet rows, ip_range column.
 - Exit 2: wrong name, fix the selector. Exit 3: infra, check auth (gcloud or nebius), then retry.
 
+## MCP server
+
+- "lazycloud mcp" serves the same registry over MCP on stdio: one list_<noun> and one get_<noun> tool per noun.
+- Tools read the same cache and refresh with the same semantics as the list and get commands; arguments and results are the same snake_case JSON.
+- Prefer the CLI when already shelling out; prefer MCP when the client runtime speaks it natively.
+
 ## Judgement
 
 - Cache reads are instant and possibly stale. --refresh costs API quota; use it when truth matters.

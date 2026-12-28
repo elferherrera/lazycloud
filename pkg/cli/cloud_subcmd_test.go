@@ -242,7 +242,7 @@ func TestExecuteCloudThroughProduction(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("LAZYCLOUD_CLOUD", "")
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	if code := Execute([]string{"lazycloud", "cloud"}, stdout, stderr); code != exitOK {
+	if code := Execute([]string{"lazycloud", "cloud"}, stdout, stderr, "test"); code != exitOK {
 		t.Fatalf("exit = %d; stderr: %s", code, stderr.String())
 	}
 	var got []map[string]any

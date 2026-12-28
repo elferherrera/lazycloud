@@ -97,7 +97,7 @@ func TestSplitCloudFlagDoubleFlagWinsLast(t *testing.T) {
 // runs against the real Execute.
 func TestExecuteInvalidCloudFlag(t *testing.T) {
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	code := Execute([]string{"lazycloud", "--cloud", "aws", "list", "vms"}, stdout, stderr)
+	code := Execute([]string{"lazycloud", "--cloud", "aws", "list", "vms"}, stdout, stderr, "test")
 	if code != exitUsage {
 		t.Fatalf("exit = %d, want usage failure", code)
 	}
@@ -120,7 +120,7 @@ func TestExecuteInvalidCloudEnv(t *testing.T) {
 		}
 	}()
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	code := Execute([]string{"lazycloud", "list", "vms"}, stdout, stderr)
+	code := Execute([]string{"lazycloud", "list", "vms"}, stdout, stderr, "test")
 	if code != exitUsage {
 		t.Fatalf("exit = %d, want usage failure", code)
 	}
@@ -143,7 +143,7 @@ func TestExecuteInvalidCloudEnvIgnoredByTUI(t *testing.T) {
 		}
 	}()
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	code := Execute([]string{"lazycloud", "dashboard"}, stdout, stderr)
+	code := Execute([]string{"lazycloud", "dashboard"}, stdout, stderr, "test")
 	if code != NotHandled {
 		t.Fatalf("exit = %d, want NotHandled for TUI invocation", code)
 	}
@@ -171,7 +171,7 @@ func TestSplitCloudFlagEmptyValueErrors(t *testing.T) {
 // production entry.
 func TestExecuteMissingCloudValue(t *testing.T) {
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
-	code := Execute([]string{"lazycloud", "list", "vms", "--cloud"}, stdout, stderr)
+	code := Execute([]string{"lazycloud", "list", "vms", "--cloud"}, stdout, stderr, "test")
 	if code != exitUsage {
 		t.Fatalf("exit = %d, want usage failure", code)
 	}
@@ -181,7 +181,7 @@ func TestExecuteMissingCloudValue(t *testing.T) {
 }
 
 func TestDefaultDepsForCloudGCP(t *testing.T) {
-	d, err := defaultDepsForCloud("")
+	d, err := defaultDepsForCloud("", "test")
 	if err != nil {
 		t.Fatalf("defaultDepsForCloud: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestDefaultDepsForCloudGCP(t *testing.T) {
 }
 
 func TestDefaultDepsForCloudNebius(t *testing.T) {
-	d, err := defaultDepsForCloud(cloudreg.Nebius)
+	d, err := defaultDepsForCloud(cloudreg.Nebius, "test")
 	if err != nil {
 		t.Fatalf("defaultDepsForCloud nebius: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestDefaultDepsForCloudNebius(t *testing.T) {
 }
 
 func TestDefaultDepsForCloudUnknown(t *testing.T) {
-	_, err := defaultDepsForCloud("wat")
+	_, err := defaultDepsForCloud("wat", "test")
 	if err == nil {
 		t.Fatal("unknown cloud must error")
 	}
@@ -230,7 +230,7 @@ func TestNebiusFetchersShape(t *testing.T) {
 // HOME and exercises the cloud-agnostic registry on top of it.
 func TestNebiusListThroughInjectableDeps(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	d, err := defaultDepsForCloud(cloudreg.Nebius)
+	d, err := defaultDepsForCloud(cloudreg.Nebius, "test")
 	if err != nil {
 		t.Fatalf("defaultDepsForCloud: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestNebiusListThroughInjectableDeps(t *testing.T) {
 // not Project Number, because Nebius fills it with the region.
 func TestNebiusTableHeadersRenamedColumn(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	d, err := defaultDepsForCloud(cloudreg.Nebius)
+	d, err := defaultDepsForCloud(cloudreg.Nebius, "test")
 	if err != nil {
 		t.Fatalf("defaultDepsForCloud: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestNebiusTableHeadersRenamedColumn(t *testing.T) {
 // and a later cache-only list reads it back from the same cache.
 func TestNebiusRefreshThroughInjectableDeps(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	d, err := defaultDepsForCloud(cloudreg.Nebius)
+	d, err := defaultDepsForCloud(cloudreg.Nebius, "test")
 	if err != nil {
 		t.Fatalf("defaultDepsForCloud: %v", err)
 	}

@@ -17,7 +17,7 @@ func RunEntry(args []string, stdout, stderr io.Writer, version string, startTUI 
 	if result.Handled {
 		return 0
 	}
-	if code := Execute(args, stdout, stderr); code != NotHandled {
+	if code := Execute(args, stdout, stderr, version); code != NotHandled {
 		return code
 	}
 	if err := startTUI(CloudFlag(args)); err != nil {
