@@ -39,8 +39,9 @@ func TestHelpTextListsEveryResource(t *testing.T) {
 func TestHelpTextSelectorsMatchRegistry(t *testing.T) {
 	// The selector line must document every registry noun's selector
 	// hint, so the help cannot drift from the resource definitions.
+	// The full registry covers the optional and scoped nouns too.
 	got := helpText("v1.2.3")
-	registry := defaultRegistry(Fetchers{})
+	registry := defaultRegistry(fixedFetchers())
 	for _, noun := range ResourceNames() {
 		if !strings.Contains(got, registry[noun].selectorHint) {
 			t.Errorf("help missing selector hint %q for %s", registry[noun].selectorHint, noun)

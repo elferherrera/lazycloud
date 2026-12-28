@@ -107,30 +107,50 @@ Cloud TUI + agent CLI over one SQLite cache per cloud. GCP: ~/.config/lazycloud/
 
 ## Commands
 
-- resources: the valid nouns
+- resources: the nouns the active cloud supports
 - projects: shortcut for "list projects"
 - list <noun> [flags]: many rows
 - get <noun> <selector>: one row
 
-Nouns: projects, vms, disks, clusters, networks, buckets, serviceaccounts, iam.
-Aliases: vm, disk, cluster, network, bucket, sa, serviceaccount, project.
+Nouns: projects, vms, disks, clusters, networks, buckets, serviceaccounts, iam,
+ips, peerings, routes, firewalls, lbs, psc, dns-zones, cloud-routers, vpns,
+instance-groups, reservations, images, public-images, instance-templates,
+snapshots, roles, workloads, nodepools, dns-records, bucket-iam.
+Nebius supports the first eight; the rest are gcp-only for now.
+Aliases: the singular of every noun, plus sa for serviceaccounts.
 
 Selectors for get:
 - projects: project
 - vms, disks: project/name or project/zone/name (the short form fits clouds without zones)
-- clusters, buckets, VPCs: project/name
-- subnets: project/region/name
+- clusters, buckets, routes, firewalls, dns-zones, images, snapshots, roles: project/name
+- networks: project/name or project/region/name (VPCs, subnets)
 - service accounts: project/email
 - iam: project/member/role, the role keeps its slashes (roles/viewer)
+- ips: project/name/address
+- peerings: project/network/name
+- lbs, cloud-routers, vpns, psc: project/region/name
+- instance-groups, reservations: project/zone/name
+- instance-templates: project/location/name
+- public-images: project/name (the owning public image project)
+- workloads: project/cluster/kind/namespace/name
+- nodepools: project/cluster/name
+- dns-records: project/zone/name/type
+- bucket-iam: project/bucket/member/role, the role keeps its slashes
 
 The networks noun lists VPCs and subnets together; the kind column (vpc, subnet) tells them apart.
+The psc noun lists service attachments and consumer endpoints together; the type column (attachment, endpoint) tells them apart.
 
 ## Flags
 
 - --cloud gcp|nebius: pick the provider. gcp is the default. LAZYCLOUD_CLOUD fills the flag when absent. Each cloud keeps its own cache: switching never mixes data.
 - --project <id>: scope one project. Absent, and no LAZYCLOUD_PROJECT env: all projects.
+- --cluster <name>: scope workloads, nodepools to one cluster. Needs --project. Absent: every cached cluster.
+- --zone <name>: scope dns-records to one zone. Needs --project. Absent: every cached zone.
+- --bucket <name>: scope bucket-iam to one bucket. Needs --project. Absent: every cached bucket.
 - --refresh: fetch from the cloud before printing. List only. When a multi-project refresh partially fails, refreshed data still prints on stdout, failures land on stderr, exit code is 3.
 - --json (default, compact array), --ndjson (one object per line), --yaml, --table (the TUI columns).
+
+Scoped lists need the owning resource cached first: workloads and node pools need cached clusters, dns-records needs cached dns-zones, bucket-iam needs cached buckets. The error names the refresh to run.
 
 ## Output contract
 
@@ -162,8 +182,8 @@ The networks noun lists VPCs and subnets together; the kind column (vpc, subnet)
 
 ## MCP server
 
-- "lazycloud mcp" serves the same registry over MCP on stdio: one list_<noun> and one get_<noun> tool per noun.
-- Tools read the same cache and refresh with the same semantics as the list and get commands; arguments and results are the same snake_case JSON.
+- "lazycloud mcp" serves the same registry over MCP on stdio: one list_<noun> and one get_<noun> tool per noun the active cloud supports.
+- Tools read the same cache and refresh with the same semantics as the list and get commands; arguments (project, cluster, zone, bucket, refresh) and results are the same snake_case JSON.
 - Prefer the CLI when already shelling out; prefer MCP when the client runtime speaks it natively.
 
 ## Judgement

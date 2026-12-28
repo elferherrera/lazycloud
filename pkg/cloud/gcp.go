@@ -6,7 +6,8 @@ import (
 )
 
 // GCP registration mirrors nebius.go: one cloud, one registration
-// file, no edits anywhere else to add or change it.
+// file, no edits anywhere else to add or change it. GCP fills every
+// optional fetcher too, so the full noun set is registered for it.
 func gcpFetchers() Fetchers {
 	return Fetchers{
 		Projects:        gcp.ListGcloudProjects,
@@ -18,6 +19,30 @@ func gcpFetchers() Fetchers {
 		Buckets:         gcp.ListProjectBuckets,
 		ServiceAccounts: gcp.ListProjectServiceAccounts,
 		IAMBindings:     gcp.ListProjectIAMPolicy,
+
+		IPAddresses:        gcp.ListProjectIPAddresses,
+		Peerings:           gcp.ListProjectPeerings,
+		Routes:             gcp.ListProjectRoutes,
+		Firewalls:          gcp.ListProjectFirewallRules,
+		ForwardingRules:    gcp.ListProjectForwardingRules,
+		TargetProxies:      gcp.ListProjectTargetProxies,
+		URLMaps:            gcp.ListProjectURLMaps,
+		BackendServices:    gcp.ListProjectBackendServices,
+		DNSZones:           gcp.ListProjectDNSZones,
+		CloudRouters:       gcp.ListProjectCloudRouters,
+		ServiceAttachments: gcp.ListProjectServiceAttachments,
+		VPNGateways:        gcp.ListProjectVPNGateways,
+		InstanceGroups:     gcp.ListProjectInstanceGroups,
+		Reservations:       gcp.ListProjectReservations,
+		Images:             gcp.ListProjectImages,
+		InstanceTemplates:  gcp.ListProjectInstanceTemplates,
+		Snapshots:          gcp.ListProjectSnapshots,
+		CustomRoles:        gcp.ListProjectCustomRoles,
+
+		ClusterWorkloads:  gcp.ListClusterWorkloads,
+		ClusterNodes:      gcp.ListClusterNodes,
+		ZoneDNSRecords:    gcp.ListZoneDNSRecords,
+		BucketIAMBindings: gcp.ListBucketIAMPolicy,
 	}
 }
 

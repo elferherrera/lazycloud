@@ -72,6 +72,15 @@ func TestRegisterPanics(t *testing.T) {
 	}
 }
 
+// requiredFetcherFields are the Fetchers entries every cloud must
+// fill; the rest are optional and nil for clouds without the
+// resource, which is what keeps the per-cloud noun set honest.
+var requiredFetcherFields = map[string]bool{
+	"Projects": true, "VMs": true, "Disks": true, "Clusters": true,
+	"Networks": true, "Subnetworks": true, "Buckets": true,
+	"ServiceAccounts": true, "IAMBindings": true,
+}
+
 func TestGCPFetchersWired(t *testing.T) {
 	p, err := Get(GCP)
 	if err != nil {
@@ -92,8 +101,12 @@ func TestNebiusFetchersWired(t *testing.T) {
 	}
 	fields := reflect.ValueOf(p.Fetchers)
 	for i := 0; i < fields.NumField(); i++ {
-		if fields.Field(i).IsNil() {
-			t.Errorf("nebius fetchers field %s is nil", fields.Type().Field(i).Name)
+		name := fields.Type().Field(i).Name
+		if requiredFetcherFields[name] && fields.Field(i).IsNil() {
+			t.Errorf("nebius fetchers field %s is nil", name)
+		}
+		if !requiredFetcherFields[name] && !fields.Field(i).IsNil() {
+			t.Errorf("nebius fetchers field %s must stay nil, Nebius has no such resource", name)
 		}
 	}
 }

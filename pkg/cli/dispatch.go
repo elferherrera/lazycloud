@@ -30,7 +30,9 @@ const (
 var errNoProjectsCached = errors.New("no projects in cache, run: lazycloud projects --refresh")
 
 // Options carries the parsed flags of one invocation. The zero value
-// plus the environment default lists all projects in json.
+// plus the environment default lists all projects in json. Cluster,
+// Zone, and Bucket scope the scoped resources; a scope only applies
+// to the noun that names it.
 type Options struct {
 	// Project scopes list and refresh to one project; empty means all
 	// projects, mirroring the TUI's a toggle.
@@ -39,6 +41,56 @@ type Options struct {
 	Refresh bool
 	// Format is one of json, yaml, ndjson, table.
 	Format string
+	// Cluster scopes workloads and nodepools to one cluster.
+	Cluster string
+	// Zone scopes dns-records to one managed zone.
+	Zone string
+	// Bucket scopes bucket-iam to one bucket.
+	Bucket string
+}
+
+// refreshTarget is one refresh unit: a project plus the scope for
+// resources that need one (workloads' cluster, DNS records' zone,
+// bucket IAM's bucket); scope stays empty for per-project and global
+// resources.
+type refreshTarget struct {
+	project string
+	scope   string
+}
+
+// scopeValue returns the scope value the flag names, "" when the
+// invocation did not set it.
+func (o Options) scopeValue(flag string) string {
+	switch flag {
+	case "cluster":
+		return o.Cluster
+	case "zone":
+		return o.Zone
+	case "bucket":
+		return o.Bucket
+	}
+	return ""
+}
+
+// scopeFlags are the scope flags one invocation may carry.
+var scopeFlags = []string{"cluster", "zone", "bucket"}
+
+// validateScopes checks the scope flags against the noun: a flag the
+// noun does not take is a usage error, and a scope without a project
+// is a usage error because the cache readers key on both.
+func (o Options) validateScopes(def resourceDef, noun string) error {
+	for _, flag := range scopeFlags {
+		if o.scopeValue(flag) == "" {
+			continue
+		}
+		if def.scopeFlag != flag {
+			return fmt.Errorf("--%s does not apply to %s", flag, noun)
+		}
+		if o.Project == "" {
+			return fmt.Errorf("--%s requires --project", flag)
+		}
+	}
+	return nil
 }
 
 // deps are the side-effectful inputs of Execute. defaultDeps wires the
@@ -216,7 +268,7 @@ func ExecuteDeps(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	switch args[1] {
 	case "resources":
-		fmt.Fprintln(stdout, strings.Join(ResourceNames(), " "))
+		fmt.Fprintln(stdout, strings.Join(registryNouns(defaultRegistry(d.fetchers)), " "))
 		return exitOK
 	case "projects":
 		listArgs := append([]string{args[0], "list", "projects"}, args[2:]...)
@@ -238,13 +290,14 @@ func ExecuteDeps(args []string, stdout, stderr io.Writer, d deps) int {
 func runCommand(args []string, stdout, stderr io.Writer, d deps) int {
 	cmd := args[1]
 	rest := args[2:]
+	registry := defaultRegistry(d.fetchers)
 	if len(rest) == 0 {
-		return usageErr(stderr, "missing resource, valid: %s", strings.Join(ResourceNames(), " "))
+		return usageErr(stderr, "missing resource, valid: %s", strings.Join(registryNouns(registry), " "))
 	}
 	noun := ResolveAlias(rest[0])
-	def, ok := defaultRegistry(d.fetchers)[noun]
+	def, ok := registry[noun]
 	if !ok {
-		return usageErr(stderr, "unknown resource %q, valid: %s", rest[0], strings.Join(ResourceNames(), " "))
+		return usageErr(stderr, "unknown resource %q, valid: %s", rest[0], strings.Join(registryNouns(registry), " "))
 	}
 	opts, sel, err := parseFlags(cmd, rest[1:], d.envProject)
 	if h, ok := d.tableHeaders[noun]; ok {
@@ -287,6 +340,30 @@ func parseFlags(cmd string, args []string, envProject func() string) (Options, [
 			opts.Project = strings.TrimPrefix(arg, "--project=")
 		case arg == "--refresh":
 			opts.Refresh = true
+		case arg == "--cluster":
+			if i+1 >= len(args) {
+				return opts, nil, errors.New("--cluster requires a value")
+			}
+			i++
+			opts.Cluster = args[i]
+		case strings.HasPrefix(arg, "--cluster="):
+			opts.Cluster = strings.TrimPrefix(arg, "--cluster=")
+		case arg == "--zone":
+			if i+1 >= len(args) {
+				return opts, nil, errors.New("--zone requires a value")
+			}
+			i++
+			opts.Zone = args[i]
+		case strings.HasPrefix(arg, "--zone="):
+			opts.Zone = strings.TrimPrefix(arg, "--zone=")
+		case arg == "--bucket":
+			if i+1 >= len(args) {
+				return opts, nil, errors.New("--bucket requires a value")
+			}
+			i++
+			opts.Bucket = args[i]
+		case strings.HasPrefix(arg, "--bucket="):
+			opts.Bucket = strings.TrimPrefix(arg, "--bucket=")
 		case formatFlag(arg) != "":
 			f := formatFlag(arg)
 			if seenFormat && opts.Format != f {
@@ -329,25 +406,28 @@ func formatFlag(arg string) string {
 
 // runList refreshes when asked, reads the cache, and prints.
 func runList(noun string, def resourceDef, opts Options, cache *providers.Cache, stdout, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) int {
-	if opts.Project != "" && def.project == nil {
+	if err := opts.validateScopes(def, noun); err != nil {
+		return usageErr(stderr, "%s", err)
+	}
+	if opts.Project != "" && def.project == nil && def.scoped == nil {
 		return usageErr(stderr, "%s is global, --project does not apply", noun)
 	}
 	if opts.Refresh {
-		if err := refreshIfNeeded(def, opts.Project, cache, stderr, saveViewUpdate); err != nil {
+		if err := refreshIfNeeded(def, opts, cache, stderr, saveViewUpdate); err != nil {
 			if errors.Is(err, errNoProjectsCached) {
 				return failNotFound(stderr, "%s", err)
 			}
 			return failErr(stderr, "refresh: %v", err)
 		}
 	}
-	items, err := listItems(def, opts.Project, cache)
+	items, err := listItems(def, opts, cache)
 	if err != nil {
 		return failErr(stderr, "reading cache: %v", err)
 	}
 	// Unscoped lists print the TUI's all-projects columns, Project
 	// column included.
 	listDef := def
-	if opts.Project == "" && def.project != nil {
+	if opts.Project == "" && (def.project != nil || def.scoped != nil) {
 		listDef = resourceDef{
 			headers: def.headersAll,
 			row:     def.rowAll,
@@ -360,22 +440,25 @@ func runList(noun string, def resourceDef, opts Options, cache *providers.Cache,
 }
 
 // refreshIfNeeded performs the refresh phase shared by the CLI list
-// flow and the MCP list tools: resolve the project targets, fetch
+// flow and the MCP list tools: resolve the refresh targets, fetch
 // each, and record the view updates so the TUI's staleness tracking
 // stays honest. Fetch failures are returned joined per target; the
 // caller decides how to report them.
-func refreshIfNeeded(def resourceDef, projectID string, cache *providers.Cache, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) error {
-	targets, err := refreshTargets(def, projectID, cache)
+func refreshIfNeeded(def resourceDef, opts Options, cache *providers.Cache, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) error {
+	targets, err := refreshTargets(def, opts, cache)
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, target := range targets {
-		if err := def.refresh(cache, target); err != nil {
-			if target == "" {
+		if err := def.refresh(cache, target.project, target.scope); err != nil {
+			switch {
+			case target.project == "":
 				errs = append(errs, err)
-			} else {
-				errs = append(errs, fmt.Errorf("%s: %w", target, err))
+			case target.scope != "":
+				errs = append(errs, fmt.Errorf("%s/%s: %w", target.project, target.scope, err))
+			default:
+				errs = append(errs, fmt.Errorf("%s: %w", target.project, err))
 			}
 		}
 	}
@@ -386,15 +469,29 @@ func refreshIfNeeded(def resourceDef, projectID string, cache *providers.Cache, 
 	return nil
 }
 
-// refreshTargets lists the project scopes a refresh must cover: the
-// one given project, or every cached project. Global resources
-// (projects) have a single unscoped target.
-func refreshTargets(def resourceDef, projectID string, cache *providers.Cache) ([]string, error) {
-	if projectID != "" {
-		return []string{projectID}, nil
+// refreshTargets lists the targets a refresh must cover: the one
+// given project, or every cached project; the given scope, or every
+// cached scope for scoped resources; global resources have a single
+// unscoped target.
+func refreshTargets(def resourceDef, opts Options, cache *providers.Cache) ([]refreshTarget, error) {
+	if def.scoped != nil {
+		if scope := opts.scopeValue(def.scopeFlag); scope != "" {
+			return []refreshTarget{{project: opts.Project, scope: scope}}, nil
+		}
+		targets, err := def.scopes(cache, opts.Project)
+		if err != nil {
+			return nil, err
+		}
+		if len(targets) == 0 && opts.Project == "" {
+			return nil, fmt.Errorf("no cached %s to refresh against, run: lazycloud list %s --refresh", def.scopeOwner, def.scopeOwner)
+		}
+		return targets, nil
+	}
+	if opts.Project != "" {
+		return []refreshTarget{{project: opts.Project}}, nil
 	}
 	if def.project == nil {
-		return []string{""}, nil
+		return []refreshTarget{{}}, nil
 	}
 	cached, err := cache.ListProjects()
 	if err != nil {
@@ -403,9 +500,9 @@ func refreshTargets(def resourceDef, projectID string, cache *providers.Cache) (
 	if len(cached) == 0 {
 		return nil, errNoProjectsCached
 	}
-	targets := make([]string, len(cached))
+	targets := make([]refreshTarget, len(cached))
 	for i, p := range cached {
-		targets[i] = p.ProjectID
+		targets[i] = refreshTarget{project: p.ProjectID}
 	}
 	return targets, nil
 }
@@ -413,21 +510,39 @@ func refreshTargets(def resourceDef, projectID string, cache *providers.Cache) (
 // recordRefreshed marks the refreshed views fresh in the cache so the
 // TUI's staleness display stays honest across both surfaces. A
 // recording failure only warns: the data itself is saved.
-func recordRefreshed(def resourceDef, targets []string, cache *providers.Cache, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) {
+func recordRefreshed(def resourceDef, targets []refreshTarget, cache *providers.Cache, stderr io.Writer, saveViewUpdate func(*providers.Cache, string, string) error) {
 	for _, target := range targets {
-		if err := saveViewUpdate(cache, def.viewKind, target); err != nil {
+		if err := saveViewUpdate(cache, def.viewKind, target.project); err != nil {
 			fmt.Fprintf(stderr, "warning: recording view update: %v\n", err)
 			return
 		}
 	}
 }
 
-// listItems reads the resource from the cache, scoped to one project
-// when both the scope and the resource support it. The projects
-// resource is global and ignores the scope.
-func listItems(def resourceDef, projectID string, cache *providers.Cache) ([]any, error) {
-	if projectID != "" && def.project != nil {
-		return def.project(cache, projectID)
+// listItems reads the resource from the cache: one scope for scoped
+// resources (or every cached scope when no scope was given), one
+// project for per-project resources, everything for global ones.
+func listItems(def resourceDef, opts Options, cache *providers.Cache) ([]any, error) {
+	if def.scoped != nil {
+		if scope := opts.scopeValue(def.scopeFlag); scope != "" {
+			return def.scoped(cache, opts.Project, scope)
+		}
+		targets, err := def.scopes(cache, opts.Project)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]any, 0)
+		for _, target := range targets {
+			items, err := def.scoped(cache, target.project, target.scope)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, items...)
+		}
+		return out, nil
+	}
+	if opts.Project != "" && def.project != nil {
+		return def.project(cache, opts.Project)
 	}
 	return def.all(cache)
 }

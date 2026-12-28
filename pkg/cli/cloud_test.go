@@ -208,8 +208,9 @@ func TestDefaultDepsForCloudUnknown(t *testing.T) {
 }
 
 // TestNebiusFetchersShape pins the Nebius adapter through the
-// registry: every Fetchers entry non-nil, pointing at the provider
-// functions.
+// registry: the required entries non-nil, the optional ones nil,
+// which is exactly the contract that keeps the per-cloud noun set
+// honest.
 func TestNebiusFetchersShape(t *testing.T) {
 	p, err := cloudreg.Get(cloudreg.Nebius)
 	if err != nil {
@@ -217,10 +218,27 @@ func TestNebiusFetchersShape(t *testing.T) {
 	}
 	fields := reflect.ValueOf(p.Fetchers)
 	for i := 0; i < fields.NumField(); i++ {
-		if fields.Field(i).IsNil() {
-			t.Errorf("nebius fetchers field %s is nil", fields.Type().Field(i).Name)
+		name := fields.Type().Field(i).Name
+		required := isRequiredFetcher(name)
+		if required && fields.Field(i).IsNil() {
+			t.Errorf("nebius fetchers field %s is nil", name)
+		}
+		if !required && !fields.Field(i).IsNil() {
+			t.Errorf("nebius fetchers field %s must stay nil, Nebius has no such resource", name)
 		}
 	}
+}
+
+// requiredFetchers are the entries every cloud must fill; the rest
+// are optional and nil for clouds without the resource.
+var requiredFetchers = map[string]bool{
+	"Projects": true, "VMs": true, "Disks": true, "Clusters": true,
+	"Networks": true, "Subnetworks": true, "Buckets": true,
+	"ServiceAccounts": true, "IAMBindings": true,
+}
+
+func isRequiredFetcher(name string) bool {
+	return requiredFetchers[name]
 }
 
 // TestNebiusListThroughInjectableDeps runs a full list invocation

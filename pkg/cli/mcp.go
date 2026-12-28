@@ -25,6 +25,30 @@ type mcpGlobalListInput struct {
 	Refresh bool `json:"refresh,omitempty" jsonschema:"re-fetch from the active cloud into the cache before reading"`
 }
 
+// mcpClusterListInput is the argument set of cluster-scoped list tools
+// (workloads, nodepools).
+type mcpClusterListInput struct {
+	Project string `json:"project,omitempty" jsonschema:"scope to one project; empty lists every cached project"`
+	Cluster string `json:"cluster,omitempty" jsonschema:"scope to one cluster; empty walks every cached cluster"`
+	Refresh bool   `json:"refresh,omitempty" jsonschema:"re-fetch from the active cloud into the cache before reading"`
+}
+
+// mcpZoneListInput is the argument set of the zone-scoped list tool
+// (dns-records).
+type mcpZoneListInput struct {
+	Project string `json:"project,omitempty" jsonschema:"scope to one project; empty lists every cached project"`
+	Zone    string `json:"zone,omitempty" jsonschema:"scope to one managed zone; empty walks every cached zone"`
+	Refresh bool   `json:"refresh,omitempty" jsonschema:"re-fetch from the active cloud into the cache before reading"`
+}
+
+// mcpBucketListInput is the argument set of the bucket-scoped list tool
+// (bucket-iam).
+type mcpBucketListInput struct {
+	Project string `json:"project,omitempty" jsonschema:"scope to one project; empty lists every cached project"`
+	Bucket  string `json:"bucket,omitempty" jsonschema:"scope to one bucket; empty walks every cached bucket"`
+	Refresh bool   `json:"refresh,omitempty" jsonschema:"re-fetch from the active cloud into the cache before reading"`
+}
+
 // mcpGetInput is the argument set of every get tool: the
 // slash-separated selector, same shape as the CLI's positional
 // selector.
@@ -55,7 +79,7 @@ func runMCP(args []string, stderr io.Writer, d deps) int {
 func newMCPServer(d deps, stderr io.Writer) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "lazycloud", Version: d.version}, nil)
 	registry := defaultRegistry(d.fetchers)
-	for _, noun := range resourceNouns {
+	for _, noun := range registryNouns(registry) {
 		def := registry[noun]
 		addMCPListTool(server, noun, def, d, stderr)
 		addMCPGetTool(server, noun, def, d)
@@ -64,13 +88,23 @@ func newMCPServer(d deps, stderr io.Writer) *mcp.Server {
 }
 
 // addMCPListTool registers list_<noun>: a cache read with optional
-// refresh and the same project scoping rules as `lazycloud list`.
+// refresh and the same scoping rules as `lazycloud list`.
 func addMCPListTool(server *mcp.Server, noun string, def resourceDef, d deps, stderr io.Writer) {
-	// The global noun's input schema already rejects a project argument
-	// at validation time; this check is the fallback if a noun's inputs
-	// ever drift from its scoping.
-	list := func(project string, refresh bool) (*mcp.CallToolResult, any, error) {
-		if def.project == nil && project != "" {
+	list := func(project, scope string, refresh bool) (*mcp.CallToolResult, any, error) {
+		opts := Options{Project: project, Refresh: refresh}
+		if def.scopeFlag != "" {
+			switch def.scopeFlag {
+			case "cluster":
+				opts.Cluster = scope
+			case "zone":
+				opts.Zone = scope
+			case "bucket":
+				opts.Bucket = scope
+			}
+			if scope != "" && project == "" {
+				return nil, nil, fmt.Errorf("%s requires a project", def.scopeFlag)
+			}
+		} else if def.project == nil && project != "" {
 			return nil, nil, fmt.Errorf("%s is global, project does not apply", noun)
 		}
 		cache, err := d.openCache()
@@ -79,11 +113,11 @@ func addMCPListTool(server *mcp.Server, noun string, def resourceDef, d deps, st
 		}
 		defer cache.Close()
 		if refresh {
-			if err := refreshIfNeeded(def, project, cache, stderr, d.saveViewUpdate); err != nil {
+			if err := refreshIfNeeded(def, opts, cache, stderr, d.saveViewUpdate); err != nil {
 				return nil, nil, err
 			}
 		}
-		items, err := listItems(def, project, cache)
+		items, err := listItems(def, opts, cache)
 		if err != nil {
 			return nil, nil, fmt.Errorf("reading cache: %w", err)
 		}
@@ -91,16 +125,40 @@ func addMCPListTool(server *mcp.Server, noun string, def resourceDef, d deps, st
 		return result, nil, err
 	}
 	description := fmt.Sprintf("List %s from the local lazycloud cache as a JSON array with snake_case keys. Set refresh to true to re-fetch from the active cloud before reading.", noun)
+	if def.scopeFlag != "" {
+		description = fmt.Sprintf("List %s from the local lazycloud cache as a JSON array with snake_case keys, scoped by %s. Set refresh to true to re-fetch from the active cloud before reading.", noun, def.scopeFlag)
+	}
+	if def.scopeFlag == "cluster" {
+		mcp.AddTool(server, &mcp.Tool{Name: "list_" + noun, Description: description},
+			func(_ context.Context, _ *mcp.CallToolRequest, in mcpClusterListInput) (*mcp.CallToolResult, any, error) {
+				return list(in.Project, in.Cluster, in.Refresh)
+			})
+		return
+	}
+	if def.scopeFlag == "zone" {
+		mcp.AddTool(server, &mcp.Tool{Name: "list_" + noun, Description: description},
+			func(_ context.Context, _ *mcp.CallToolRequest, in mcpZoneListInput) (*mcp.CallToolResult, any, error) {
+				return list(in.Project, in.Zone, in.Refresh)
+			})
+		return
+	}
+	if def.scopeFlag == "bucket" {
+		mcp.AddTool(server, &mcp.Tool{Name: "list_" + noun, Description: description},
+			func(_ context.Context, _ *mcp.CallToolRequest, in mcpBucketListInput) (*mcp.CallToolResult, any, error) {
+				return list(in.Project, in.Bucket, in.Refresh)
+			})
+		return
+	}
 	if def.project == nil {
 		mcp.AddTool(server, &mcp.Tool{Name: "list_" + noun, Description: description},
 			func(_ context.Context, _ *mcp.CallToolRequest, in mcpGlobalListInput) (*mcp.CallToolResult, any, error) {
-				return list("", in.Refresh)
+				return list("", "", in.Refresh)
 			})
 		return
 	}
 	mcp.AddTool(server, &mcp.Tool{Name: "list_" + noun, Description: description},
 		func(_ context.Context, _ *mcp.CallToolRequest, in mcpListInput) (*mcp.CallToolResult, any, error) {
-			return list(in.Project, in.Refresh)
+			return list(in.Project, "", in.Refresh)
 		})
 }
 

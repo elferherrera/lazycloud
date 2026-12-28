@@ -9,9 +9,29 @@ import (
 )
 
 func TestResourceNames(t *testing.T) {
-	want := []string{"buckets", "clusters", "disks", "iam", "networks", "projects", "serviceaccounts", "vms"}
+	want := []string{
+		"bucket-iam", "buckets", "cloud-routers", "clusters", "disks",
+		"dns-records", "dns-zones", "firewalls", "iam", "images",
+		"instance-groups", "instance-templates", "ips", "lbs", "networks",
+		"nodepools", "peerings", "projects", "psc", "public-images",
+		"reservations", "roles", "routes", "serviceaccounts", "snapshots",
+		"vms", "vpns", "workloads",
+	}
 	if got := ResourceNames(); !reflect.DeepEqual(got, want) {
 		t.Errorf("ResourceNames = %v, want %v", got, want)
+	}
+	// The union must match a registry whose fetchers are all filled,
+	// so the static list cannot drift from the registry.
+	reg := defaultRegistry(fixedFetchers())
+	if got, want := registryNouns(reg), ResourceNames(); !reflect.DeepEqual(got, want) {
+		t.Errorf("registry nouns = %v, want %v", got, want)
+	}
+	// An empty fetcher set keeps the shared eight: the nouns every
+	// cloud guarantees.
+	if got, want := registryNouns(defaultRegistry(Fetchers{})), []string{
+		"buckets", "clusters", "disks", "iam", "networks", "projects", "serviceaccounts", "vms",
+	}; !reflect.DeepEqual(got, want) {
+		t.Errorf("empty-fetchers registry nouns = %v, want %v", got, want)
 	}
 }
 

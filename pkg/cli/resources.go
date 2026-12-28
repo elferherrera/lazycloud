@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,18 +20,35 @@ var errBadSelector = errors.New("bad selector")
 // Entries come from defaultRegistry, which takes the fetchers as a
 // parameter so tests can inject fakes for the refresh paths.
 type resourceDef struct {
-	// all lists the resource across every project (cache read).
+	// all lists the resource across every project and scope (cache
+	// read).
 	all func(*providers.Cache) ([]any, error)
 	// project lists the resource for one project (cache read). nil
-	// marks a global resource (projects) that ignores --project.
+	// marks a resource that is global (projects) or scope-scoped
+	// (workloads) and ignores --project.
 	project func(*providers.Cache, string) ([]any, error)
+	// scoped lists one scope of a scope-scoped resource (cache read);
+	// scopeFlag names the flag it rides on. Set alongside scopeFlag
+	// only, leaving project nil.
+	scoped func(*providers.Cache, string, string) ([]any, error)
+	// scopeFlag names the extra scope a list or refresh can take:
+	// "cluster", "zone", or "bucket". Empty marks an unscoped
+	// resource.
+	scopeFlag string
+	// scopes lists the cached (project, scope) pairs an unscoped list
+	// or refresh walks, narrowed to one project when given.
+	scopes func(*providers.Cache, string) ([]refreshTarget, error)
+	// scopeOwner names the resource the scopes come from, for the
+	// refresh hint when none are cached.
+	scopeOwner string
 	// get returns one resource by selector parts; nil, nil means the
 	// selector matched nothing.
 	get func(*providers.Cache, []string) (any, error)
 	// selectorHint documents the selector shape in usage errors.
 	selectorHint string
-	// refresh fetches from the active cloud and saves to the cache.
-	refresh func(*providers.Cache, string) error
+	// refresh fetches from the active cloud and saves to the cache;
+	// the scope stays empty for per-project and global resources.
+	refresh func(*providers.Cache, string, string) error
 	// headers are the --table columns, same set as the TUI view.
 	headers []string
 	// headersAll are the --table columns for unscoped lists, where
@@ -276,10 +294,13 @@ func iamBindingRow(v any) []string {
 	return []string{b.Member, iamMemberType(b.Member), b.Role, b.Condition, formatUpdatedAt(b.UpdatedAt)}
 }
 
-// defaultRegistry maps nouns to their resource plumbing. Adding a noun
-// is one entry: cache reads, a fetch-and-save, headers, a row renderer.
-// Scoped entries get their all-projects table columns filled in at
-// the end: the TUI's All views add a trailing Project column.
+// defaultRegistry maps nouns to their resource plumbing. The eight
+// shared nouns are always registered; the optional and scoped ones
+// register only when the active cloud fills their fetchers, so the
+// noun set stays true per cloud. Adding a noun is one entry: cache
+// reads, a fetch-and-save, headers, a row renderer. Scoped entries
+// get their all-projects table columns filled in at the end: the
+// TUI's All views add a trailing Project column.
 func defaultRegistry(f Fetchers) map[string]resourceDef {
 	registry := map[string]resourceDef{
 		"projects": {
@@ -287,7 +308,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      nil,
 			get:          getProject,
 			selectorHint: "project",
-			refresh: func(c *providers.Cache, _ string) error {
+			refresh: func(c *providers.Cache, _, _ string) error {
 				items, err := f.Projects()
 				if err != nil {
 					return err
@@ -303,7 +324,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListVMs),
 			get:          getVM,
 			selectorHint: "project/name or project/zone/name",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.VMs, c.SaveVMs)
 			},
 			headers:  []string{"Name", "Zone", "Machine Type", "Status", "Internal IPs", "Updated"},
@@ -315,7 +336,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListDisks),
 			get:          getDisk,
 			selectorHint: "project/name or project/zone/name",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.Disks, c.SaveDisks)
 			},
 			headers:  []string{"Name", "Zone", "Size GB", "Type", "Status", "In Use By", "Source Image", "Updated"},
@@ -327,7 +348,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListClusters),
 			get:          getCluster,
 			selectorHint: "project/name",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.Clusters, c.SaveClusters)
 			},
 			headers:  []string{"Name", "Location", "Status", "Version", "Node Pools", "Created", "Updated"},
@@ -349,7 +370,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			},
 			get:          getNetworks,
 			selectorHint: "project/name or project/region/name",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				networks, err := f.Networks(projectID)
 				if err != nil {
 					return err
@@ -369,7 +390,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListBuckets),
 			get:          getBucket,
 			selectorHint: "project/name",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.Buckets, c.SaveBuckets)
 			},
 			headers:  []string{"Name", "Location", "Storage Class", "Versioning", "Created", "Updated"},
@@ -381,7 +402,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListServiceAccounts),
 			get:          getServiceAccount,
 			selectorHint: "project/email",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.ServiceAccounts, c.SaveServiceAccounts)
 			},
 			headers:  []string{"Email", "Display Name", "Unique ID", "Disabled", "Updated"},
@@ -393,7 +414,7 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			project:      genericProject((*providers.Cache).ListIAMBindings),
 			get:          getIAMBinding,
 			selectorHint: "project/member/role",
-			refresh: func(c *providers.Cache, projectID string) error {
+			refresh: func(c *providers.Cache, projectID, _ string) error {
 				return refreshInto(c, projectID, f.IAMBindings, c.SaveIAMBindings)
 			},
 			headers:  []string{"Member", "Type", "Role", "Condition", "Updated"},
@@ -401,8 +422,10 @@ func defaultRegistry(f Fetchers) map[string]resourceDef {
 			viewKind: "iam",
 		},
 	}
+	addOptionalNouns(registry, f)
+	addScopedNouns(registry, f)
 	for name, def := range registry {
-		if def.project == nil {
+		if def.project == nil && def.scoped == nil {
 			continue
 		}
 		if len(def.headersAll) == 0 {
@@ -438,6 +461,44 @@ func projectID(v any) string {
 	case providers.ServiceAccount:
 		return r.ProjectID
 	case providers.IAMBinding:
+		return r.ProjectID
+	case providers.IPAddress:
+		return r.ProjectID
+	case providers.NetworkPeering:
+		return r.ProjectID
+	case providers.Route:
+		return r.ProjectID
+	case providers.FirewallRule:
+		return r.ProjectID
+	case providers.ForwardingRule:
+		return r.ProjectID
+	case providers.DNSZone:
+		return r.ProjectID
+	case providers.CloudRouter:
+		return r.ProjectID
+	case providers.VPNGateway:
+		return r.ProjectID
+	case providers.ServiceAttachment:
+		return r.ProjectID
+	case providers.InstanceGroup:
+		return r.ProjectID
+	case providers.Reservation:
+		return r.ProjectID
+	case providers.Image:
+		return r.ProjectID
+	case providers.InstanceTemplate:
+		return r.ProjectID
+	case providers.Snapshot:
+		return r.ProjectID
+	case providers.CustomRole:
+		return r.ProjectID
+	case providers.Workload:
+		return r.ProjectID
+	case providers.DNSRecord:
+		return r.ProjectID
+	case providers.BucketIAMBinding:
+		return r.ProjectID
+	case scopedNodePool:
 		return r.ProjectID
 	}
 	return ""
@@ -504,26 +565,74 @@ func iamMemberType(member string) string {
 // Aliases maps alternate nouns to registry keys. Registry keys are
 // valid nouns themselves.
 var Aliases = map[string]string{
-	"vm":             "vms",
-	"disk":           "disks",
-	"cluster":        "clusters",
-	"network":        "networks",
-	"bucket":         "buckets",
-	"serviceaccount": "serviceaccounts",
-	"sa":             "serviceaccounts",
-	"project":        "projects",
+	"vm":                "vms",
+	"disk":              "disks",
+	"cluster":           "clusters",
+	"network":           "networks",
+	"bucket":            "buckets",
+	"serviceaccount":    "serviceaccounts",
+	"sa":                "serviceaccounts",
+	"project":           "projects",
+	"ip":                "ips",
+	"address":           "ips",
+	"addresses":         "ips",
+	"peering":           "peerings",
+	"route":             "routes",
+	"firewall":          "firewalls",
+	"lb":                "lbs",
+	"loadbalancer":      "lbs",
+	"dns-zone":          "dns-zones",
+	"zone":              "dns-zones",
+	"cloud-router":      "cloud-routers",
+	"router":            "cloud-routers",
+	"vpn":               "vpns",
+	"instance-group":    "instance-groups",
+	"ig":                "instance-groups",
+	"reservation":       "reservations",
+	"image":             "images",
+	"instance-template": "instance-templates",
+	"template":          "instance-templates",
+	"snapshot":          "snapshots",
+	"role":              "roles",
+	"workload":          "workloads",
+	"nodepool":          "nodepools",
+	"pool":              "nodepools",
+	"dns-record":        "dns-records",
+	"record":            "dns-records",
+	"bucket-iam":        "bucket-iam",
+	"bucketiam":         "bucket-iam",
+	"public-image":      "public-images",
+	"pub-images":        "public-images",
 }
 
-// resourceNouns is the static noun set; the registry below is its
-// single source of truth, so a drift here fails TestResourceNames.
+// resourceNouns is the static noun set across every cloud; the
+// registry below is its single source of truth, so a drift here fails
+// TestResourceNames. The per-invocation noun set is smaller when the
+// active cloud leaves optional fetchers unset; `lazycloud resources`
+// prints that one.
 var resourceNouns = []string{
-	"buckets", "clusters", "disks", "iam", "networks",
-	"projects", "serviceaccounts", "vms",
+	"bucket-iam", "buckets", "cloud-routers", "clusters", "disks",
+	"dns-records", "dns-zones", "firewalls", "iam", "images",
+	"instance-groups", "instance-templates", "ips", "lbs", "networks",
+	"nodepools", "peerings", "projects", "psc", "public-images",
+	"reservations", "roles", "routes", "serviceaccounts", "snapshots",
+	"vms", "vpns", "workloads",
 }
 
-// ResourceNames returns the sorted registry keys.
+// ResourceNames returns the sorted noun set across every cloud.
 func ResourceNames() []string {
 	return resourceNouns
+}
+
+// registryNouns returns the sorted keys of one registry, the nouns
+// the cloud behind its fetchers supports.
+func registryNouns(registry map[string]resourceDef) []string {
+	names := make([]string, 0, len(registry))
+	for noun := range registry {
+		names = append(names, noun)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // ResolveAlias normalizes a noun to its registry key.

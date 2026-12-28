@@ -80,10 +80,8 @@ func TestMCPServerRegistersRegistryTools(t *testing.T) {
 		got[i] = tool.Name
 	}
 	want := []string{
-		"get_buckets", "get_clusters", "get_disks", "get_iam", "get_networks",
-		"get_projects", "get_serviceaccounts", "get_vms",
-		"list_buckets", "list_clusters", "list_disks", "list_iam", "list_networks",
-		"list_projects", "list_serviceaccounts", "list_vms",
+		"get_bucket-iam", "get_buckets", "get_cloud-routers", "get_clusters", "get_disks", "get_dns-records", "get_dns-zones", "get_firewalls", "get_iam", "get_images", "get_instance-groups", "get_instance-templates", "get_ips", "get_lbs", "get_networks", "get_nodepools", "get_peerings", "get_projects", "get_psc", "get_public-images", "get_reservations", "get_roles", "get_routes", "get_serviceaccounts", "get_snapshots", "get_vms", "get_vpns", "get_workloads",
+		"list_bucket-iam", "list_buckets", "list_cloud-routers", "list_clusters", "list_disks", "list_dns-records", "list_dns-zones", "list_firewalls", "list_iam", "list_images", "list_instance-groups", "list_instance-templates", "list_ips", "list_lbs", "list_networks", "list_nodepools", "list_peerings", "list_projects", "list_psc", "list_public-images", "list_reservations", "list_roles", "list_routes", "list_serviceaccounts", "list_snapshots", "list_vms", "list_vpns", "list_workloads",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("tool names = %v, want %v", got, want)
@@ -267,4 +265,73 @@ func TestExecuteMCPThroughCloudResolution(t *testing.T) {
 func withVersion(d deps, version string) deps {
 	d.version = version
 	return d
+}
+
+func TestMCPListWorkloadsClusterScoped(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_clusters", map[string]any{"project": "p1", "refresh": true})
+	result := callMCPTool(t, session, "list_workloads", map[string]any{"project": "p1", "cluster": "cluster-01", "refresh": true})
+	got, ok := mcpResultJSON(t, result).([]any)
+	if !ok || len(got) != 1 {
+		t.Fatalf("workloads = %s, want one row", mcpResultText(result))
+	}
+	row := got[0].(map[string]any)
+	if row["name"] != "web" || row["cluster"] != "cluster-01" {
+		t.Errorf("workload row = %v", row)
+	}
+}
+
+func TestMCPListWorkloadsScopeRequiresProject(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	result := callMCPTool(t, session, "list_workloads", map[string]any{"cluster": "cluster-01"})
+	if !result.IsError {
+		t.Fatalf("expected error, got %s", mcpResultText(result))
+	}
+	if !strings.Contains(mcpResultText(result), "cluster requires a project") {
+		t.Errorf("error text %q missing the scope hint", mcpResultText(result))
+	}
+}
+
+func TestMCPGetWorkloadFivePartSelector(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_clusters", map[string]any{"project": "p1", "refresh": true})
+	callMCPTool(t, session, "list_workloads", map[string]any{"project": "p1", "cluster": "cluster-01", "refresh": true})
+	result := callMCPTool(t, session, "get_workloads", map[string]any{"selector": "p1/cluster-01/deployment/default/web"})
+	row, ok := mcpResultJSON(t, result).(map[string]any)
+	if !ok {
+		t.Fatalf("workload = %s, want an object", mcpResultText(result))
+	}
+	if row["replicas"] != "2/2" {
+		t.Errorf("replicas = %v, want 2/2", row["replicas"])
+	}
+}
+
+func TestMCPGetIPS(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_ips", map[string]any{"project": "p1", "refresh": true})
+	result := callMCPTool(t, session, "get_ips", map[string]any{"selector": "p1/ip-01/34.10.1.1"})
+	row, ok := mcpResultJSON(t, result).(map[string]any)
+	if !ok {
+		t.Fatalf("ip = %s, want an object", mcpResultText(result))
+	}
+	if row["address"] != "34.10.1.1" {
+		t.Errorf("address = %v, want 34.10.1.1", row["address"])
+	}
+}
+
+func TestMCPListPublicImages(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	result := callMCPTool(t, session, "list_public-images", map[string]any{"refresh": true})
+	got, ok := mcpResultJSON(t, result).([]any)
+	if !ok || len(got) == 0 {
+		t.Fatalf("public images = %s, want the walked public projects", mcpResultText(result))
+	}
+	if got[0].(map[string]any)["name"] != "img-01" {
+		t.Errorf("public image = %v, want img-01", got[0])
+	}
 }

@@ -47,9 +47,14 @@ func (e *ErrUnknownCloud) Error() string {
 }
 
 // Fetchers is one cloud's read model over the shared resource nouns.
-// Every field has the same signature across clouds, so the registry,
-// the cache flow, and the CLI treat each cloud identically. A
-// provider fills every field its cloud supports.
+// The first block of fields is required: every cloud fills them, so
+// the CLI, the MCP server, and the TUI can assume the eight nouns
+// unconditionally. The blocks below are optional: a cloud leaves a
+// field nil when it has no such resource, and the CLI and MCP
+// registry skip that noun for the cloud, so `lazycloud resources`
+// stays true per cloud. Every field has the same signature across
+// clouds, so the registry, the cache flow, and the CLI treat each
+// cloud identically.
 type Fetchers struct {
 	Projects        func() ([]providers.Project, error)
 	VMs             func(string) ([]providers.VM, error)
@@ -60,6 +65,34 @@ type Fetchers struct {
 	Buckets         func(string) ([]providers.Bucket, error)
 	ServiceAccounts func(string) ([]providers.ServiceAccount, error)
 	IAMBindings     func(string) ([]providers.IAMBinding, error)
+
+	// Optional per-project resources.
+	IPAddresses        func(string) ([]providers.IPAddress, error)
+	Peerings           func(string) ([]providers.NetworkPeering, error)
+	Routes             func(string) ([]providers.Route, error)
+	Firewalls          func(string) ([]providers.FirewallRule, error)
+	ForwardingRules    func(string) ([]providers.ForwardingRule, error)
+	TargetProxies      func(string) ([]providers.TargetProxy, error)
+	URLMaps            func(string) ([]providers.URLMap, error)
+	BackendServices    func(string) ([]providers.BackendService, error)
+	DNSZones           func(string) ([]providers.DNSZone, error)
+	CloudRouters       func(string) ([]providers.CloudRouter, error)
+	ServiceAttachments func(string) ([]providers.ServiceAttachment, error)
+	VPNGateways        func(string) ([]providers.VPNGateway, error)
+	InstanceGroups     func(string) ([]providers.InstanceGroup, error)
+	Reservations       func(string) ([]providers.Reservation, error)
+	Images             func(string) ([]providers.Image, error)
+	InstanceTemplates  func(string) ([]providers.InstanceTemplate, error)
+	Snapshots          func(string) ([]providers.Snapshot, error)
+	CustomRoles        func(string) ([]providers.CustomRole, error)
+
+	// Optional scoped resources: the scope rides along with the
+	// project. ClusterWorkloads and ClusterNodes take the cluster's
+	// location, which the caller resolves from the cached cluster.
+	ClusterWorkloads  func(projectID, location, cluster string) ([]providers.Workload, error)
+	ClusterNodes      func(projectID, location, cluster string) ([]providers.ClusterNode, error)
+	ZoneDNSRecords    func(projectID, zone string) ([]providers.DNSRecord, error)
+	BucketIAMBindings func(projectID, bucket string) ([]providers.BucketIAMBinding, error)
 }
 
 // RelationsFunc resolves the relations graph around a focus resource
