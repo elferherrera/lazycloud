@@ -10,7 +10,7 @@ A terminal UI (TUI) application for browsing Google Cloud Platform (GCP) resourc
 - [tview v0.42.0](https://github.com/rivo/tview) — TUI widget toolkit
 - [tcell v2 v2.8.1](https://github.com/gdamore/tcell) — terminal event layer
 - `cloud.google.com/go/compute`, `cloud.google.com/go/resourcemanager`, `google.golang.org/api` — GCP SDK clients
-- [mmaid-go v0.6.1](https://github.com/aaronsb/mmaid-go) — renders mermaid diagrams as terminal art (routes next-hop chart)
+- [mmaid-go v0.7.0](https://github.com/aaronsb/mmaid-go) — renders mermaid diagrams as terminal art (routes next-hop chart)
 - `gopkg.in/yaml.v3` — yaml output of the `:write` command and the `config.yaml` config file
 - `modernc.org/sqlite` — pure-Go SQLite driver (no cgo)
 

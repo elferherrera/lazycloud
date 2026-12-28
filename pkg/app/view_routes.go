@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	mmaid "github.com/alecuba16/mmaid-go"
+	mmaid "github.com/aaronsb/mmaid-go"
 
 	"github.com/elferherrera/lazycloud/pkg/providers"
 )
