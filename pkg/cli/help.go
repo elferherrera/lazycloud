@@ -37,6 +37,8 @@ Flags:
   --zone <name>      scope dns-records to one zone (needs --project)
   --bucket <name>    scope bucket-iam to one bucket (needs --project)
   --refresh          re-fetch from the active cloud before printing (list only)
+  --filter <terms>   keep rows matching the columns (list only): bare text matches
+                     any column, column:text one column, & joins terms
   --json             JSON array, the default
   --ndjson           one JSON object per line
   --yaml             YAML

@@ -335,3 +335,72 @@ func TestMCPListPublicImages(t *testing.T) {
 		t.Errorf("public image = %v, want img-01", got[0])
 	}
 }
+
+func TestMCPListVMsFilter(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_vms", map[string]any{"project": "p1", "refresh": true})
+	result := callMCPTool(t, session, "list_vms", map[string]any{"project": "p1", "filter": "zone:europe-west1-b&status:running"})
+	got, ok := mcpResultJSON(t, result).([]any)
+	if !ok || len(got) != 1 {
+		t.Fatalf("filtered vms = %s, want one row", mcpResultText(result))
+	}
+	if got[0].(map[string]any)["name"] != "vm-01" {
+		t.Errorf("name = %v, want vm-01", got[0])
+	}
+	result = callMCPTool(t, session, "list_vms", map[string]any{"project": "p1", "filter": "zone:europe-west2"})
+	if got, _ := mcpResultJSON(t, result).([]any); len(got) != 0 {
+		t.Errorf("filter miss = %d rows, want 0", len(got))
+	}
+}
+
+func TestMCPListFilterUnscopedProjectColumn(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_vms", map[string]any{"project": "p1", "refresh": true})
+	result := callMCPTool(t, session, "list_vms", map[string]any{"filter": "project:p1&machine_type:e2-small"})
+	got, ok := mcpResultJSON(t, result).([]any)
+	if !ok || len(got) != 1 {
+		t.Fatalf("unscoped filter = %s, want one row", mcpResultText(result))
+	}
+	result = callMCPTool(t, session, "list_vms", map[string]any{"filter": "project:p2"})
+	if got, _ := mcpResultJSON(t, result).([]any); len(got) != 0 {
+		t.Errorf("project miss = %d rows, want 0", len(got))
+	}
+}
+
+func TestMCPListWorkloadsFilterScopedColumns(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	session := mcpSession(t, d)
+	callMCPTool(t, session, "list_clusters", map[string]any{"project": "p1", "refresh": true})
+	callMCPTool(t, session, "list_workloads", map[string]any{"project": "p1", "cluster": "cluster-01", "refresh": true})
+	result := callMCPTool(t, session, "list_workloads", map[string]any{"project": "p1", "cluster": "cluster-01", "filter": "kind:deployment&name:web"})
+	got, ok := mcpResultJSON(t, result).([]any)
+	if !ok || len(got) != 1 {
+		t.Fatalf("scoped filter = %s, want one row", mcpResultText(result))
+	}
+	result = callMCPTool(t, session, "list_workloads", map[string]any{"filter": "kind:statefulset"})
+	if got, _ := mcpResultJSON(t, result).([]any); len(got) != 0 {
+		t.Errorf("scoped kind miss = %d rows, want 0", len(got))
+	}
+}
+
+// TestMCPListFilterFollowsCloudColumns pins that the filter matches
+// the active cloud's columns: Nebius renames the projects third
+// column to Region, so a region: term becomes column-restricted through
+// the override and stays free text without it.
+func TestMCPListFilterFollowsCloudColumns(t *testing.T) {
+	d, _, _ := testDeps(t, fixedFetchers())
+	d.tableHeaders = map[string][]string{"projects": {"Project ID", "Name", "Region"}}
+	session := mcpSession(t, d)
+	result := callMCPTool(t, session, "list_projects", map[string]any{"refresh": true, "filter": "region:one"})
+	if got, _ := mcpResultJSON(t, result).([]any); len(got) != 0 {
+		t.Errorf("region column override must restrict to the Region cell, got %s", mcpResultText(result))
+	}
+	plain, _, _ := testDeps(t, fixedFetchers())
+	plainSession := mcpSession(t, plain)
+	result = callMCPTool(t, plainSession, "list_projects", map[string]any{"refresh": true, "filter": "region:one"})
+	if got, _ := mcpResultJSON(t, result).([]any); len(got) != 1 {
+		t.Errorf("without the override the term stays free text and matches the Name, want 1 row, got %s", mcpResultText(result))
+	}
+}

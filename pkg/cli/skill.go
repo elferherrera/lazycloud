@@ -148,6 +148,7 @@ The psc noun lists service attachments and consumer endpoints together; the type
 - --zone <name>: scope dns-records to one zone. Needs --project. Absent: every cached zone.
 - --bucket <name>: scope bucket-iam to one bucket. Needs --project. Absent: every cached bucket.
 - --refresh: fetch from the cloud before printing. List only. When a multi-project refresh partially fails, refreshed data still prints on stdout, failures land on stderr, exit code is 3.
+- --filter <terms>: keep rows matching the rendered columns. List only. Bare text matches any column, case-insensitive substring; column:text matches one column (spaces or underscores in the column name both work); & joins terms with AND. A colon-head that is not a column stays plain text, so values like user:foo@example.com filter as typed. Examples: --filter staging, --filter "zone:europe-west&status:running", --filter "machine_type:n2 user:dev@x.com".
 - --json (default, compact array), --ndjson (one object per line), --yaml, --table (the TUI columns).
 
 Scoped lists need the owning resource cached first: workloads and node pools need cached clusters, dns-records needs cached dns-zones, bucket-iam needs cached buckets. The error names the refresh to run.
@@ -183,7 +184,7 @@ Scoped lists need the owning resource cached first: workloads and node pools nee
 ## MCP server
 
 - "lazycloud mcp" serves the same registry over MCP on stdio: one list_<noun> and one get_<noun> tool per noun the active cloud supports.
-- Tools read the same cache and refresh with the same semantics as the list and get commands; arguments (project, cluster, zone, bucket, refresh) and results are the same snake_case JSON.
+- Tools read the same cache and refresh with the same semantics as the list and get commands; arguments (project, cluster, zone, bucket, refresh, filter) and results are the same snake_case JSON. The filter argument takes the same grammar as --filter: bare text matches any column, column:text one column, & joins terms.
 - Prefer the CLI when already shelling out; prefer MCP when the client runtime speaks it natively.
 
 ## Judgement

@@ -47,6 +47,10 @@ type Options struct {
 	Zone string
 	// Bucket scopes bucket-iam to one bucket.
 	Bucket string
+	// Filter keeps the rows whose rendered columns match, before
+	// printing. Bare text matches any column, column:text matches one
+	// column, terms join with &.
+	Filter string
 }
 
 // refreshTarget is one refresh unit: a project plus the scope for
@@ -74,6 +78,20 @@ func (o Options) scopeValue(flag string) string {
 
 // scopeFlags are the scope flags one invocation may carry.
 var scopeFlags = []string{"cluster", "zone", "bucket"}
+
+// tableHeadersFor applies the cloud's per-noun --table column
+// override to a def, keeping the all-projects set in sync. The CLI
+// list flow and the MCP list tools share it, so the filter matches
+// the same cells both surfaces print.
+func tableHeadersFor(d deps, noun string, def resourceDef) resourceDef {
+	if h, ok := d.tableHeaders[noun]; ok {
+		def.headers = h
+		if len(def.headersAll) > 0 {
+			def.headersAll = withProjectColumn(h)
+		}
+	}
+	return def
+}
 
 // validateScopes checks the scope flags against the noun: a flag the
 // noun does not take is a usage error, and a scope without a project
@@ -300,12 +318,7 @@ func runCommand(args []string, stdout, stderr io.Writer, d deps) int {
 		return usageErr(stderr, "unknown resource %q, valid: %s", rest[0], strings.Join(registryNouns(registry), " "))
 	}
 	opts, sel, err := parseFlags(cmd, rest[1:], d.envProject)
-	if h, ok := d.tableHeaders[noun]; ok {
-		def.headers = h
-		if len(def.headersAll) > 0 {
-			def.headersAll = withProjectColumn(h)
-		}
-	}
+	def = tableHeadersFor(d, noun, def)
 	if err != nil {
 		return usageErr(stderr, "%s", err)
 	}
@@ -340,6 +353,14 @@ func parseFlags(cmd string, args []string, envProject func() string) (Options, [
 			opts.Project = strings.TrimPrefix(arg, "--project=")
 		case arg == "--refresh":
 			opts.Refresh = true
+		case arg == "--filter":
+			if i+1 >= len(args) {
+				return opts, nil, errors.New("--filter requires a value")
+			}
+			i++
+			opts.Filter = args[i]
+		case strings.HasPrefix(arg, "--filter="):
+			opts.Filter = strings.TrimPrefix(arg, "--filter=")
 		case arg == "--cluster":
 			if i+1 >= len(args) {
 				return opts, nil, errors.New("--cluster requires a value")
@@ -385,6 +406,9 @@ func parseFlags(cmd string, args []string, envProject func() string) (Options, [
 	if cmd == "get" && opts.Refresh {
 		return opts, nil, errors.New("--refresh is only valid for list")
 	}
+	if cmd == "get" && opts.Filter != "" {
+		return opts, nil, errors.New("--filter is only valid for list")
+	}
 	return opts, sel, nil
 }
 
@@ -425,15 +449,12 @@ func runList(noun string, def resourceDef, opts Options, cache *providers.Cache,
 		return failErr(stderr, "reading cache: %v", err)
 	}
 	// Unscoped lists print the TUI's all-projects columns, Project
-	// column included.
-	listDef := def
-	if opts.Project == "" && (def.project != nil || def.scoped != nil) {
-		listDef = resourceDef{
-			headers: def.headersAll,
-			row:     def.rowAll,
-		}
+	// column included; the filter matches those same cells.
+	items, err = filterListItems(items, def, opts, noun)
+	if err != nil {
+		return usageErr(stderr, "%s", err)
 	}
-	if err := renderItems(items, opts.Format, listDef, stdout); err != nil {
+	if err := renderItems(items, opts.Format, listColumns(def, opts), stdout); err != nil {
 		return failErr(stderr, "rendering: %v", err)
 	}
 	return exitOK
